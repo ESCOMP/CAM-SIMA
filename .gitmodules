@@ -26,11 +26,7 @@
 [submodule "ncar-physics"]
         path          = src/physics/ncar_ccpp
 	url           = https://github.com/ESCOMP/atmospheric_physics
-<<<<<<< HEAD
 	fxtag         = atmos_phys0_34_005
-=======
-	fxtag         = atmos_phys0_34_002
->>>>>>> upstream/development
         fxrequired    = AlwaysRequired
         fxDONOTUSEurl = https://github.com/ESCOMP/atmospheric_physics
 [submodule "rrtmgp-data"]
