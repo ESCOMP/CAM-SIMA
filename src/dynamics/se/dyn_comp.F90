@@ -476,7 +476,7 @@ subroutine dyn_readnl(NLFileName)
    contains
    !---------------------------------------------------------------------------
 
-      integer function set_vert_remap( remap_T, remap_alg )
+      integer function set_vert_remap( remap_T, remap_alg ) result(vert_remap)
 
          use cam_abortutils, only: endrun
          use cam_logfile,    only: iulog
@@ -494,34 +494,34 @@ subroutine dyn_readnl(NLFileName)
 
          select case (remap_alg)
          case ('PPM_bc_mirror')
-            set_vert_remap = 1
+            vert_remap = 1
          case ('PPM_bc_PCoM')
-            set_vert_remap = 2
+            vert_remap = 2
          case ('PPM_bc_linear_extrapolation')
-            set_vert_remap = 10
+            vert_remap = 10
          case ('FV3_PPM')
             if (remap_T == 'thermal_energy_over_P') then
-               set_vert_remap = -4
+               vert_remap = -4
             else
-               set_vert_remap = -40
+               vert_remap = -40
             end if
          case ('FV3_CS')
             if (remap_T == 'thermal_energy_over_P') then
-               set_vert_remap = -9
+               vert_remap = -9
             else
-               set_vert_remap = -90
+               vert_remap = -90
             end if
          case ('FV3_CS_2dz_filter')
             if (remap_T == 'thermal_energy_over_P') then
-               set_vert_remap = -10
+               vert_remap = -10
             else
-               set_vert_remap = -100
+               vert_remap = -100
             end if
          case ('FV3_non_monotone_CS_2dz_filter')
             if (remap_T == 'thermal_energy_over_P') then
-               set_vert_remap = -11
+               vert_remap = -11
             else
-               set_vert_remap = -110
+               vert_remap = -110
             end if
          case default
             write(iulog,*)'set_vert_remap: invalid remap_alg= ',trim(remap_alg)
