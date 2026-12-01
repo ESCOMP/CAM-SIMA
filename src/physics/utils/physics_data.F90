@@ -958,13 +958,12 @@ contains
    end subroutine read_constituent_dimensioned_field_3d
 
    ! Reads a (horizontal, N) field whose trailing dimension is a fixed-size,
-   ! non-vertical dimension (e.g., dust emission size bins): each slice is stored
-   ! on file as a separate numbered variable <base_var_name><n> (e.g.,
-   ! cam_in_dstflx_bin1 ... cam_in_dstflx_bin4), because a fixed extra dimension
-   ! cannot be captured as a single history/snapshot variable. The slice index is
-   ! appended directly to the base name, so the base names given in the registry
-   ! <ic_file_input_names> must carry any separator text (e.g., 'cam_in_dstflx_bin').
-   ! The number of slices is taken from the trailing dimension of field_array.
+   ! non-vertical dimension (e.g., dust emission size bins)
+   ! Each slice is stored on file as a separate numbered variable <base_var_name><n> 
+   ! (e.g., cam_in_dstflx_bin1 ... cam_in_dstflx_bin4).
+   ! The slice index is appended directly to the base name, so the base names 
+   ! in the registry must carry all text other than the slice number
+   ! (e.g., 'cam_in_dstflx_bin').
    subroutine read_indexed_dimensioned_field(file, std_name, base_var_names, timestep, field_array, error_on_not_found)
       use ccpp_kinds,           only: kind_phys
       use shr_assert_mod,       only: shr_assert_in_domain
@@ -1117,14 +1116,12 @@ contains
 
    end subroutine read_indexed_dimensioned_field
 
-   ! Check analog of read_constituent_dimensioned_field_3d: compares each slice of
-   ! a (horizontal, vertical, constituent) field against the per-constituent
+   ! Check analogs of read_constituent_dimensioned_field_*: compares each slice of
+   ! a consituent-dimensioned field against the per-constituent
    ! <base_var_name>_<constituent_name> variables on the check file, via the same
    ! constituent-name resolution as the read. Constituents whose variable is not on
    ! the check file are skipped silently (the file only carries the species the
-   ! capture wrote), so slices that were never read/compared -- including any
-   ! poisoned non-cluster slots -- are not reported as differences. Each compared
-   ! slice is labeled by its file variable name in the check output.
+   ! capture wrote)
    subroutine check_constituent_dimensioned_field_2d(const_props, file, std_name, base_var_names, &
         timestep, field_array, min_difference, min_relative_value, is_first, diff_found)
       use ccpp_kinds,           only: kind_phys

@@ -1390,7 +1390,7 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
 
         # Indexed-dimensioned (fixed-size extra dimension) fields are read-only
         # inputs assembled from numbered per-slice file variables; checking is
-        # not implemented for them (mirroring the 2-D constituent skip above).
+        # not implemented for them.
         if has_indexed_read:
             continue
         # end if
