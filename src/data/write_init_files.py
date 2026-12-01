@@ -1399,7 +1399,7 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
         if call_check_field:
             if has_constituent_read:
                 # Special case for constituent-dimension variables.
-                call_str = f"call check_constituent_dimensioned_field(const_props, file, '{var_stdname}', input_var_names(:,name_idx), "
+                call_str = "call check_constituent_dimensioned_field(const_props, file, input_var_names(:,name_idx), "
             else:
                 call_str = "call check_field(file, input_var_names(:,name_idx), "
             # end if

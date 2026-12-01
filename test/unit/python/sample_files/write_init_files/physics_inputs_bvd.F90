@@ -41,7 +41,7 @@ contains
       use cam_constituents,          only: const_is_initialized
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
       use cam_logfile,               only: iulog
-      use physics_types_bad_vertdim, only: band_no, slp, theta
+      use physics_types_bad_vertdim, only: band_no, slp, slp_pairs, theta
 
       ! Dummy arguments
       type(file_desc_t),          intent(inout) :: file
@@ -155,6 +155,11 @@ contains
 
                      case ('band_number')
                         call endrun('Cannot read band_no from file'//', band_no has no horizontal dimension; band_no is a protected variable')
+
+                     case ('air_pressure_at_sea_level_per_band_pair')
+                        call &
+                            endrun('Cannot read slp_pairs from file'// &
+                            ', slp_pairs has unsupported dimensions, band_number (dimension 2) and band_number (dimension 3).')
 
                   end select !read variables
                end select !special indices

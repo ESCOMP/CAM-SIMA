@@ -958,10 +958,10 @@ contains
    end subroutine read_constituent_dimensioned_field_3d
 
    ! Reads a (horizontal, N) field whose trailing dimension is a fixed-size,
-   ! non-vertical dimension (e.g., dust emission size bins)
-   ! Each slice is stored on file as a separate numbered variable <base_var_name><n> 
+   ! non-vertical dimension (e.g., dust emission size bins).
+   ! Each slice is stored on file as a separate numbered variable <base_var_name><n>
    ! (e.g., cam_in_dstflx_bin1 ... cam_in_dstflx_bin4).
-   ! The slice index is appended directly to the base name, so the base names 
+   ! The slice index is appended directly to the base name, so the base names
    ! in the registry must carry all text other than the slice number
    ! (e.g., 'cam_in_dstflx_bin').
    subroutine read_indexed_dimensioned_field(file, std_name, base_var_names, timestep, field_array, error_on_not_found)
@@ -1117,12 +1117,12 @@ contains
    end subroutine read_indexed_dimensioned_field
 
    ! Check analogs of read_constituent_dimensioned_field_*: compares each slice of
-   ! a consituent-dimensioned field against the per-constituent
+   ! a constituent-dimensioned field against the per-constituent
    ! <base_var_name>_<constituent_name> variables on the check file, via the same
-   ! constituent-name resolution as the read. Constituents whose variable is not on
-   ! the check file are skipped silently (the file only carries the species the
-   ! capture wrote)
-   subroutine check_constituent_dimensioned_field_2d(const_props, file, std_name, base_var_names, &
+   ! constituent-name resolution as the read.
+   ! Constituents whose variable is not on the check file are skipped silently
+   ! (the file only carries the species the capture wrote).
+   subroutine check_constituent_dimensioned_field_2d(const_props, file, base_var_names, &
         timestep, field_array, min_difference, min_relative_value, is_first, diff_found)
       use ccpp_kinds,           only: kind_phys
       use pio,                  only: file_desc_t, var_desc_t
@@ -1135,7 +1135,6 @@ contains
       ! Dummy arguments
       type(ccpp_constituent_prop_ptr_t), intent(in)    :: const_props(:)      ! Constituent properties
       type(file_desc_t),                 intent(inout) :: file                ! Parallel I/O (PIO) file type
-      character(len=*),                  intent(in)    :: std_name            ! Standard name of base variable
       character(len=*),                  intent(in)    :: base_var_names(:)   ! "Base" name(s) used to construct variable name (base_constname)
       integer,                           intent(in)    :: timestep            ! Timestep to check [count]
       real(kind_phys),                   intent(in)    :: field_array(:,:)    ! Field array to check (ncol, pcnst)
@@ -1246,7 +1245,7 @@ contains
 
    end subroutine check_constituent_dimensioned_field_2d
 
-   subroutine check_constituent_dimensioned_field_3d(const_props, file, std_name, base_var_names, &
+   subroutine check_constituent_dimensioned_field_3d(const_props, file, base_var_names, &
         vcoord_name, timestep, field_array, min_difference, min_relative_value, is_first, diff_found)
       use ccpp_kinds,           only: kind_phys
       use pio,                  only: file_desc_t, var_desc_t
@@ -1259,7 +1258,6 @@ contains
       ! Dummy arguments
       type(ccpp_constituent_prop_ptr_t), intent(in)    :: const_props(:)      ! Constituent properties
       type(file_desc_t),                 intent(inout) :: file                ! Parallel I/O (PIO) file type
-      character(len=*),                  intent(in)    :: std_name            ! Standard name of base variable
       character(len=*),                  intent(in)    :: base_var_names(:)   ! "Base" name(s) used to construct variable name (base_constname)
       character(len=*),                  intent(in)    :: vcoord_name         ! Vertical coordinate name ('lev' or 'ilev')
       integer,                           intent(in)    :: timestep            ! Timestep to check [count]

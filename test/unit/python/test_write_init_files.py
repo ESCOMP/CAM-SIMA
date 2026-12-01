@@ -1338,12 +1338,14 @@ class WriteInitTest(unittest.TestCase):
     def test_bad_vertical_dimension(self):
         """
         Test that the 'write_init_files' function
-        correctly determines that a variable that
-        could be called from "read_field" has two dimensions
-        but the second is not a vertical dimension (which read_field can't
-        handle) and is not the number of constituents,
-        and generates a "read_indexed_dimensioned_field" call for it
-        (numbered per-slice file variables) instead of a "read_field" call.
+        correctly handles variables whose non-horizontal
+        dimensions are not vertical (which read_field can't
+        handle) and not the number of constituents:
+        a two-dimensional variable gets a
+        "read_indexed_dimensioned_field" call
+        (numbered per-slice file variables),
+        while a three-dimensional variable with two such
+        dimensions gets an "unsupported dimensions" endrun call.
         """
 
         # Setup registry inputs:
