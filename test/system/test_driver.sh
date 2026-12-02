@@ -216,6 +216,27 @@ if [ $# -gt 0 ]; then
   perr "Unrecognized arguments: '$*'"
 fi
 
+# Check out the optional scotch submodule for regression tests
+# if we forgot to check it out.
+scotch_ready() {
+  [ -d "${scotch_dir}/src" ] && \
+    ! "${fleximod}" -C "${CAM_ROOT}" status scotch 2>/dev/null | grep -q "out of sync"
+}
+if [ "${cesm_test_suite}" != "none" ] && ! $namelists_only ; then
+  scotch_dir="${CAM_ROOT}/src/dynamics/mpas/scotch"
+  fleximod="${CAM_ROOT}/bin/git-fleximod"
+  if ! scotch_ready; then
+    echo "Scotch submodule at ${scotch_dir} is missing or does not match .gitmodules; updating it"
+    "${fleximod}" -C "${CAM_ROOT}" update scotch
+    if ! scotch_ready; then
+      echo "ERROR: Could not check out the Scotch submodule, which CAM-SIMA regression tests require."
+      echo "       Check for local modifications in ${scotch_dir}, then from ${CAM_ROOT} run:"
+      echo "         ./bin/git-fleximod update scotch"
+      exit 1
+    fi
+  fi
+fi
+
 #will attach timestamp onto end of script name to prevent overwriting
 start_date="`date --iso-8601=seconds`"
 cur_time=`date '+%H%M%S'`
