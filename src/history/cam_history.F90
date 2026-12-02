@@ -992,6 +992,10 @@ contains
       ! Local variables
       integer :: config_idx
 
+      if (.not. allocated(num_frames)) then
+         return
+      end if
+
       ! Overwrite hist configs with restart info
       do config_idx = 1, size(hist_configs)
          call hist_configs(config_idx)%overwrite_restart_info(num_frames(config_idx), current_files(config_idx,:), &

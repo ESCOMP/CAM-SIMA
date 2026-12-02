@@ -326,6 +326,10 @@ contains
       ! Grab dimensions from file
       ierr = pio_inq_dimid(restart_file, 'number_of_hist_configs', num_configs_id)
       ierr = pio_inq_dimlen(restart_file, num_configs_id, num_configs)
+      ! Confirm that the number of configurations matches before proceeding
+      if (size(hist_configs) /= num_configs) then
+         call endrun(subname//': number of history configuration on the .r. file is inconsistent with the namelist settings')
+      end if
 
       ierr = pio_inq_dimid(restart_file, 'max_fields_per_configuration', max_fields_id)
       ierr = pio_inq_dimlen(restart_file, max_fields_id, max_fields)

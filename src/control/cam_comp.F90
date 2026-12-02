@@ -308,7 +308,7 @@ contains
       !    call scm_intht()
       ! end if
       call history_init_files(model_doi_url, caseid, ctitle)
-      if (.not. initial_run_in) then
+      if (restart_run_in) then
          call overwrite_history()
       end if
 
