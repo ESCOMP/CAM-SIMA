@@ -277,10 +277,8 @@ CONTAINS
       if (trim(bnd_topo) /= trim(unset_path_str)) then
          if ((trim(bnd_topo) /= 'bnd_topo') .and. (len_trim(bnd_topo) > 0)) then
             allocate(fh_topo, stat=iret, errmsg=errmsg)
-            if (iret /= 0) then
-               call endrun(subname//': allocate fh_topo failed with stat: '//&
-                           to_str(iret)//', errmsg = '//trim(errmsg))
-            end if
+            call check_allocate(iret, subname, 'fh_topo',                   &
+                          file=__FILE__, line=__LINE__, errmsg=errmsg)
 
             call cam_get_file(bnd_topo, bnd_topo_loc)
             call cam_pio_openfile(fh_topo, bnd_topo_loc, pio_nowrite)
