@@ -33,13 +33,13 @@ module physics_data
    end interface check_field
 
    interface read_constituent_dimensioned_field
-      module procedure read_constituent_dimensioned_field_2d  !horizontal columns only (1-D buffer per constituent)
-      module procedure read_constituent_dimensioned_field_3d  !horizontal columns + vertical levels (2-D buffer per constituent)
+      module procedure read_constituent_dimensioned_field_2d  ! (ncol, pcnst)
+      module procedure read_constituent_dimensioned_field_3d  ! (ncol, nlev, pcnst)
    end interface read_constituent_dimensioned_field
 
    interface check_constituent_dimensioned_field
-      module procedure check_constituent_dimensioned_field_2d  !horizontal columns only (1-D buffer per constituent)
-      module procedure check_constituent_dimensioned_field_3d  !horizontal columns + vertical levels (2-D buffer per constituent)
+      module procedure check_constituent_dimensioned_field_2d  ! (ncol, pcnst)
+      module procedure check_constituent_dimensioned_field_3d  ! (ncol, nlev, pcnst)
    end interface check_constituent_dimensioned_field
 
    ! Module-level storage for verbose check_field entries.
@@ -681,7 +681,7 @@ contains
       ! Check if we should fail due to missing variables
       if (any_missing .and. error_on_not_found_local) then
          call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
-                     'Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+                     '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
       end if
 
       ! Mark the base variable as read from file (only if no errors)
@@ -714,12 +714,9 @@ contains
 
    end function constituent_dim_file_var_names
 
-   ! Vertically-resolved analog of read_constituent_dimensioned_field_2d: reads a
-   ! (horizontal, vertical, constituent) field where each constituent is stored on
-   ! file as a separate <base_var_name>_<constituent_name> variable (so the CAM
-   ! <-> CAM-SIMA constituent-index reshuffle is handled by name). vcoord_name is
-   ! the vertical coordinate ('lev' or 'ilev'), emitted by write_init_files.py for
-   ! constituent-dimensioned variables that also carry a vertical dimension.
+   ! Read a (ncol, nlev, pcnst) field stored on file as per-constituent
+   ! <base_var_name>_<constituent_name> variables, placing each slice at its
+   ! runtime constituent index.
    subroutine read_constituent_dimensioned_field_3d(const_props, file, std_name, base_var_names, vcoord_name, timestep, field_array, error_on_not_found)
       use ccpp_kinds,           only: kind_phys
       use shr_assert_mod,       only: shr_assert_in_domain
@@ -776,7 +773,6 @@ contains
          error_on_not_found_local = .true.
       end if
 
-      ! Resolve the vertical extent from the coordinate name.
       if (trim(vcoord_name) == 'lev') then
          num_levs = pver
       else if (trim(vcoord_name) == 'ilev') then
@@ -785,11 +781,9 @@ contains
          call endrun(subname//'Unknown vcoord_name, '//trim(vcoord_name))
       end if
 
-      ! Initialize tracking variables
       any_missing = .false.
       missing_vars = ''
 
-      ! Allocate temporary buffer
       allocate(buffer(size(field_array, 1), num_levs), stat=ierr, errmsg=errmsg)
       call check_allocate(ierr, subname, 'buffer', errmsg=errmsg)
 
@@ -827,18 +821,13 @@ contains
       end do const_shortmap_loop
       !END REMOVECAM
 
-      ! Loop through all possible base names to find correct base name.
-      ! Note this assumes that the same base name is used for all constituents.
-      ! i.e., there cannot be something like cam_in_cflx_Q & cflx_CLDLIQ in one file.
+      ! Find which base_var_names entry is present on file (assumes all
+      ! constituents share a single base name, e.g., not mixing cam_in_cflx_Q
+      ! and cflx_CLDLIQ in one file).
       base_idx_loop: do base_idx = 1, size(base_var_names)
-         ! Loop through all constituents
          const_idx_loop: do const_idx = 1, size(const_props)
-            ! Get constituent short name
             constituent_name = constituent_short_names(const_idx)
 
-            ! Try to find variable in file: <base_var_name>_<constituent_name>,
-            ! trying case variants of the constituent name (see
-            ! constituent_dim_file_var_names).
             var_found = .false.
             call cam_pio_find_var(file,                                         &
                  constituent_dim_file_var_names(base_var_names(base_idx),       &
@@ -853,37 +842,27 @@ contains
 
       if(.not. var_found) then
          if(error_on_not_found_local) then
-            !End model run with appropriate error message:
             call endrun(subname // 'Required constituent-dimensioned variables not found: No match for ' // trim(std_name))
          else
-            !Write message to log file, then exit subroutine:
             if (masterproc) then
                write(iulog, *) subname // 'Required constituent-dimensioned variables not found: No match for ' // trim(std_name)
                call shr_sys_flush(iulog)
             end if
-            return !Nothing more to do here
+            return
          end if
       end if
 
-      ! Once base_idx is identified, use it in the actual constituent loop:
       const_read_loop: do const_idx = 1, size(const_props)
-         ! Get constituent short name
          constituent_name = constituent_short_names(const_idx)
-
-         ! Create file variable name (used for reporting): <base_var_name>_<constituent_name>
          file_var_name = trim(base_var_names(base_idx)) // '_' // trim(constituent_name)
 
-         ! Try to find variable in file, trying case variants of the
-         ! constituent name (see constituent_dim_file_var_names).
          var_found = .false.
          call cam_pio_find_var(file,                                            &
               constituent_dim_file_var_names(base_var_names(base_idx),          &
                                              constituent_name),                 &
               found_name, vardesc, var_found)
 
-         ! Some constituents whose names are not specified in the registry
-         ! will have cnst_ prepended to them (e.g., cnst_dst_a1); also try reading
-         ! from file by removing this prefix:
+         ! Unregistered constituents may carry a 'cnst_' standard-name prefix not used on file.
          if (.not. var_found) then
             if (constituent_name(1:5) == 'cnst_') then
                call cam_pio_find_var(file,                                      &
@@ -894,7 +873,6 @@ contains
          end if
 
          if (var_found) then
-            ! Read the variable
             if (masterproc) then
                write(iulog, *) 'Reading constituent-dimensioned input field, ', trim(found_name)
                call shr_sys_flush(iulog)
@@ -905,15 +883,12 @@ contains
                  dim3_bnds=[1, num_levs])
 
             if (var_found) then
-               ! Copy to correct constituent index in field array
                field_array(:, :, const_idx) = buffer(:, :)
 
-               ! Check for NaN values
                call shr_assert_in_domain(field_array(:, :, const_idx), is_nan=.false., &
                     varname=trim(found_name), &
                     msg=subname//'NaN found in '//trim(found_name))
             else
-               ! Failed to read even though variable was found
                any_missing = .true.
                if (len_trim(missing_vars) > 0) then
                   missing_vars = trim(missing_vars) // ', ' // trim(file_var_name)
@@ -922,7 +897,6 @@ contains
                end if
             end if
          else
-            ! Variable not found in file
             any_missing = .true.
             if (len_trim(missing_vars) > 0) then
                missing_vars = trim(missing_vars) // ', ' // trim(file_var_name)
@@ -931,8 +905,7 @@ contains
             end if
 
             if (.not. error_on_not_found_local) then
-               ! Use default value (already set at initialization)
-
+               ! Leave slice at its pre-initialized default value
                if (masterproc) then
                   write(iulog, *) 'Constituent-dimensioned field ', trim(file_var_name), &
                                  ' not found, using default value for constituent ', trim(constituent_name)
@@ -942,28 +915,21 @@ contains
          end if
       end do const_read_loop
 
-      ! Check if we should fail due to missing variables
       if (any_missing .and. error_on_not_found_local) then
          call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
-                     'Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+                     '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
       end if
 
-      ! Mark the base variable as read from file (only if no errors)
       call mark_as_read_from_file(std_name)
 
-      ! Clean up
       deallocate(constituent_short_names)
       deallocate(buffer)
 
    end subroutine read_constituent_dimensioned_field_3d
 
-   ! Reads a (horizontal, N) field whose trailing dimension is a fixed-size,
-   ! non-vertical dimension (e.g., dust emission size bins).
-   ! Each slice is stored on file as a separate numbered variable <base_var_name><n>
-   ! (e.g., cam_in_dstflx_bin1 ... cam_in_dstflx_bin4).
-   ! The slice index is appended directly to the base name, so the base names
-   ! in the registry must carry all text other than the slice number
-   ! (e.g., 'cam_in_dstflx_bin').
+   ! Read a (ncol, nslice) field where each slice n = 1..nslice is stored on
+   ! file as <base_name><n> (e.g., cam_in_dstflx_bin1..4 for registry
+   ! <ic_file_input_names> entry 'cam_in_dstflx_bin').
    subroutine read_indexed_dimensioned_field(file, std_name, base_var_names, timestep, field_array, error_on_not_found)
       use ccpp_kinds,           only: kind_phys
       use shr_assert_mod,       only: shr_assert_in_domain
@@ -1006,23 +972,18 @@ contains
          error_on_not_found_local = .true.
       end if
 
-      ! Initialize tracking variables
       any_missing = .false.
       missing_vars = ''
 
-      ! Allocate temporary buffer
       allocate(buffer(size(field_array, 1)), stat=ierr, errmsg=errmsg)
       call check_allocate(ierr, subname, 'buffer', errmsg=errmsg)
 
-      ! Loop through all possible base names to find correct base name.
-      ! Note this assumes that the same base name is used for all slices.
+      ! Find which base_var_names prefix is present on file (assumes all
+      ! slices share a single prefix).
       base_idx_loop: do base_idx = 1, size(base_var_names)
-         ! Loop through all slices of the indexed dimension
          slice_idx_loop: do slice_idx = 1, size(field_array, 2)
-            ! Create file variable name: <base_var_name><slice_idx>
             write(file_var_name, '(a,i0)') trim(base_var_names(base_idx)), slice_idx
 
-            ! Try to find variable in file
             var_found = .false.
             call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found)
 
@@ -1034,29 +995,23 @@ contains
 
       if(.not. var_found) then
          if(error_on_not_found_local) then
-            !End model run with appropriate error message:
             call endrun(subname // 'Required indexed-dimensioned variables not found: No match for ' // trim(std_name))
          else
-            !Write message to log file, then exit subroutine:
             if (masterproc) then
                write(iulog, *) subname // 'Required indexed-dimensioned variables not found: No match for ' // trim(std_name)
                call shr_sys_flush(iulog)
             end if
-            return !Nothing more to do here
+            return
          end if
       end if
 
-      ! Once base_idx is identified, use it in the actual slice loop:
       slice_read_loop: do slice_idx = 1, size(field_array, 2)
-         ! Create file variable name: <base_var_name><slice_idx>
          write(file_var_name, '(a,i0)') trim(base_var_names(base_idx)), slice_idx
 
-         ! Try to find variable in file
          var_found = .false.
          call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found)
 
          if (var_found) then
-            ! Read the variable
             if (masterproc) then
                write(iulog, *) 'Reading indexed-dimensioned input field, ', trim(found_name)
                call shr_sys_flush(iulog)
@@ -1065,15 +1020,12 @@ contains
             call cam_read_field(found_name, file, buffer, var_found, timelevel=timestep)
 
             if (var_found) then
-               ! Copy to correct slice index in field array
                field_array(:, slice_idx) = buffer(:)
 
-               ! Check for NaN values
                call shr_assert_in_domain(field_array(:, slice_idx), is_nan=.false., &
                     varname=trim(found_name), &
                     msg=subname//'NaN found in '//trim(found_name))
             else
-               ! Failed to read even though variable was found
                any_missing = .true.
                if (len_trim(missing_vars) > 0) then
                   missing_vars = trim(missing_vars) // ', ' // trim(file_var_name)
@@ -1082,7 +1034,6 @@ contains
                end if
             end if
          else
-            ! Variable not found in file
             any_missing = .true.
             if (len_trim(missing_vars) > 0) then
                missing_vars = trim(missing_vars) // ', ' // trim(file_var_name)
@@ -1091,8 +1042,7 @@ contains
             end if
 
             if (.not. error_on_not_found_local) then
-               ! Use default value (already set at initialization)
-
+               ! Leave slice at its pre-initialized default value
                if (masterproc) then
                   write(iulog, *) 'Indexed-dimensioned field ', trim(file_var_name), &
                                  ' not found, using default value for this slice'
@@ -1102,26 +1052,20 @@ contains
          end if
       end do slice_read_loop
 
-      ! Check if we should fail due to missing variables
       if (any_missing .and. error_on_not_found_local) then
          call endrun(subname//'Required indexed-dimensioned variables not found: ' // trim(missing_vars) // &
                      '. Make sure the <ic_file_input_names> in the registry hold the numbered-variable prefix.')
       end if
 
-      ! Mark the base variable as read from file (only if no errors)
       call mark_as_read_from_file(std_name)
 
-      ! Clean up
       deallocate(buffer)
 
    end subroutine read_indexed_dimensioned_field
 
-   ! Check analogs of read_constituent_dimensioned_field_*: compares each slice of
-   ! a constituent-dimensioned field against the per-constituent
-   ! <base_var_name>_<constituent_name> variables on the check file, via the same
-   ! constituent-name resolution as the read.
-   ! Constituents whose variable is not on the check file are skipped silently
-   ! (the file only carries the species the capture wrote).
+   ! Compare each constituent slice of field_array against the corresponding
+   ! <base_var_name>_<constituent_name> variable in the check file.
+   ! Constituents absent from the check file are skipped.
    subroutine check_constituent_dimensioned_field_2d(const_props, file, base_var_names, &
         timestep, field_array, min_difference, min_relative_value, is_first, diff_found)
       use ccpp_kinds,           only: kind_phys
@@ -1199,13 +1143,9 @@ contains
       !END REMOVECAM
 
       const_check_loop: do const_idx = 1, size(const_props)
-         ! Get constituent short name
          constituent_name = constituent_short_names(const_idx)
 
-         ! Search for <base_var_name>_<constituent_name>, trying all base names
-         ! (the read assumes one base name serves all constituents, so the first
-         ! hit is used) and the case variants of the constituent name (see
-         ! constituent_dim_file_var_names).
+         ! Find <base_name>_<constituent_name> on the check file (case-insensitive on constituent).
          var_found = .false.
          base_idx_loop: do n = 1, size(base_var_names)
             call cam_pio_find_var(file,                                         &
@@ -1214,9 +1154,7 @@ contains
                  found_name, vardesc, var_found)
             if (var_found) exit base_idx_loop
 
-            ! Some constituents whose names are not specified in the registry
-            ! will have cnst_ prepended to them (e.g., cnst_dst_a1); also try
-            ! matching on the file by removing this prefix:
+            ! Unregistered constituents may carry a 'cnst_' standard-name prefix not used on file.
             if (constituent_name(1:5) == 'cnst_') then
                call cam_pio_find_var(file,                                      &
                     constituent_dim_file_var_names(base_var_names(n),           &
@@ -1226,13 +1164,10 @@ contains
             end if
          end do base_idx_loop
 
-         ! Constituent slices without a matching variable on the check file are
-         ! skipped: the capture only writes the species the source model carries.
          if (.not. var_found) cycle const_check_loop
 
-         ! Pass the resolved per-constituent name as both the search name and the
-         ! reporting label, so check_field's standard-name fallback search cannot
-         ! match an unrelated variable and diffs are reported per constituent.
+         ! Pass found_name as stdname so check output and ncdata_check_exclude
+         ! match against the per-constituent variable name.
          call check_field(file, [found_name], timestep,                        &
               field_array(:, const_idx), trim(found_name),                     &
               min_difference, min_relative_value, is_first, slice_diff_found)
@@ -1245,6 +1180,7 @@ contains
 
    end subroutine check_constituent_dimensioned_field_2d
 
+   ! Vertically-resolved (ncol, nlev, pcnst) overload of check_constituent_dimensioned_field.
    subroutine check_constituent_dimensioned_field_3d(const_props, file, base_var_names, &
         vcoord_name, timestep, field_array, min_difference, min_relative_value, is_first, diff_found)
       use ccpp_kinds,           only: kind_phys
@@ -1323,13 +1259,9 @@ contains
       !END REMOVECAM
 
       const_check_loop: do const_idx = 1, size(const_props)
-         ! Get constituent short name
          constituent_name = constituent_short_names(const_idx)
 
-         ! Search for <base_var_name>_<constituent_name>, trying all base names
-         ! (the read assumes one base name serves all constituents, so the first
-         ! hit is used) and the case variants of the constituent name (see
-         ! constituent_dim_file_var_names).
+         ! Find <base_name>_<constituent_name> on the check file (case-insensitive on constituent).
          var_found = .false.
          base_idx_loop: do n = 1, size(base_var_names)
             call cam_pio_find_var(file,                                         &
@@ -1338,9 +1270,7 @@ contains
                  found_name, vardesc, var_found)
             if (var_found) exit base_idx_loop
 
-            ! Some constituents whose names are not specified in the registry
-            ! will have cnst_ prepended to them (e.g., cnst_dst_a1); also try
-            ! matching on the file by removing this prefix:
+            ! Unregistered constituents may carry a 'cnst_' standard-name prefix not used on file.
             if (constituent_name(1:5) == 'cnst_') then
                call cam_pio_find_var(file,                                      &
                     constituent_dim_file_var_names(base_var_names(n),           &
@@ -1350,13 +1280,10 @@ contains
             end if
          end do base_idx_loop
 
-         ! Constituent slices without a matching variable on the check file are
-         ! skipped: the capture only writes the species the source model carries.
          if (.not. var_found) cycle const_check_loop
 
-         ! Pass the resolved per-constituent name as both the search name and the
-         ! reporting label, so check_field's standard-name fallback search cannot
-         ! match an unrelated variable and diffs are reported per constituent.
+         ! Pass found_name as stdname so check output and ncdata_check_exclude
+         ! match against the per-constituent variable name.
          call check_field(file, [found_name], vcoord_name, timestep,          &
               field_array(:, :, const_idx), trim(found_name),                 &
               min_difference, min_relative_value, is_first, slice_diff_found)

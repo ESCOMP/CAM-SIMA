@@ -838,9 +838,8 @@ def get_dimension_info(hvar):
        - Flag if any dimensions are number_of_ccpp_constituents and needs
             reading separate variables by constituent and reassembled into
             host model indices.
-       - Flag if the variable is (horizontal, fixed-size extra dimension) and
-            needs reading separate numbered per-slice variables
-            (<base_var_name><N>).
+       - Flag if <hvar> is (horizontal, extra) with a non-vertical,
+            non-constituent extra dimension (read from <base_name><N> slices).
     """
     vdim_name = None
     legal_dims = False
@@ -849,10 +848,9 @@ def get_dimension_info(hvar):
     dims = hvar.get_dimensions()
     levnm = hvar.has_vertical_dimension()
     has_constituent_dim = any('number_of_ccpp_constituents' in dim for dim in dims)
-    # A (horizontal, extra) variable whose only extra dimension is a fixed-size,
-    # non-vertical dimension (e.g. dust_size_bin_dimension) is read from numbered
-    # per-slice file variables (a fixed extra dimension cannot be captured as a
-    # single history/snapshot variable on the CAM side):
+    # 2-D (horizontal, extra) variables whose second dimension is neither
+    # vertical nor constituent (e.g., dust_size_bin_dimension); read from
+    # numbered <base_name><N> file variables:
     has_indexed_dim = ((len(dims) == 2) and (not levnm) and
                        (not has_constituent_dim) and
                        is_horizontal_dimension(dims[0]))
@@ -880,10 +878,6 @@ def get_dimension_info(hvar):
         # This case will be handled separately.
         legal_dims = True
     elif has_indexed_dim:
-        # A special case where the only extra dimension is a fixed-size,
-        # non-vertical dimension: the variable is read from numbered
-        # per-slice file variables, <base_var_name><N>.
-        # This case will be handled separately.
         legal_dims = True
     elif (ldims > 3) or ((ldims > 1) and (not levnm)):
         # The regular case where the second dimension must be vertical,
@@ -1013,8 +1007,6 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
                 # Special case for constituent-dimension variables.
                 call_str = f"call read_constituent_dimensioned_field(const_props, file, '{var_stdname}', input_var_names(:,name_idx), "
             elif has_indexed_read:
-                # Special case for fixed-size indexed-dimension variables
-                # (read from numbered per-slice file variables).
                 call_str = f"call read_indexed_dimensioned_field(file, '{var_stdname}', input_var_names(:,name_idx), "
             else:
                 # Replace vertical dimension with local name
@@ -1383,14 +1375,7 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
         # Extract vertical level variable:
         levnm, call_check_field, reason, has_constituent_read, has_indexed_read = get_dimension_info(hvar)
 
-        # Constituent-indexed fields are checked per constituent against
-        # <base_name>_<constituent_name> file variables (mirroring the
-        # read_constituent_dimensioned_field call in physics_read_data),
-        # with and without a vertical dimension.
-
-        # Indexed-dimensioned (fixed-size extra dimension) fields are read-only
-        # inputs assembled from numbered per-slice file variables; checking is
-        # not implemented for them.
+        # Checking is not implemented for indexed-dimensioned fields.
         if has_indexed_read:
             continue
         # end if
@@ -1398,7 +1383,6 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
         # Set "check_field" call string:
         if call_check_field:
             if has_constituent_read:
-                # Special case for constituent-dimension variables.
                 call_str = "call check_constituent_dimensioned_field(const_props, file, input_var_names(:,name_idx), "
             else:
                 call_str = "call check_field(file, input_var_names(:,name_idx), "
@@ -1540,9 +1524,6 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.write("allocate(file)", 2)
     outfile.write("call cam_pio_openfile(file, ncdata_check_loc, " +          \
                   "pio_nowrite, log_info=.false.)", 2)
-
-    # Constituent properties are needed inside the suite loop by
-    # check_constituent_dimensioned_field, and below for the constituent checks:
     outfile.write("const_props => cam_model_const_properties()", 2)
 
     # Loop over physics suites:
