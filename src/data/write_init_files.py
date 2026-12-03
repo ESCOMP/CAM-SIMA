@@ -31,7 +31,12 @@ _EXCLUDED_STDNAMES = {'suite_name', 'suite_part',
                           'ccpp_error_code',
                           'log_output_unit', 'do_log_output',
                           'mpi_communicator', 'mpi_root', 'mpi_rank',
-                          'number_of_mpi_tasks'}
+                          'number_of_mpi_tasks',
+                          # CCPP control variables (ccpp_control_vars.meta):
+                          # framework-injected at call sites, no host module
+                          'group_name',
+                          'horizontal_loop_begin', 'horizontal_loop_end',
+                          'number_of_physics_threads'}
 # Variable input types
 _INPUT_TYPES = {'in', 'inout'}
 _OUTPUT_TYPES = {'out', 'inout'}

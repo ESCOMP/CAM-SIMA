@@ -33,7 +33,7 @@ module phys_vars_init_check_host_var
    integer, public, parameter :: READ_FROM_FILE = 3
    ! Total number of physics-related variables:
    integer, public, parameter :: phys_var_num = 1
-   integer, public, parameter :: phys_const_num = 16
+   integer, public, parameter :: phys_const_num = 20
 
    !Max length of physics-related variable standard names:
    integer, public, parameter :: std_name_len = 25
@@ -53,6 +53,9 @@ module phys_vars_init_check_host_var
       'ccpp_error_code                     ', &
       'ccpp_error_message                  ', &
       'do_log_output                       ', &
+      'group_name                          ', &
+      'horizontal_loop_begin               ', &
+      'horizontal_loop_end                 ', &
       'log_output_unit                     ', &
       'mpi_communicator                    ', &
       'mpi_rank                            ', &
@@ -60,6 +63,7 @@ module phys_vars_init_check_host_var
       'number_of_ccpp_advected_constituents', &
       'number_of_ccpp_constituents         ', &
       'number_of_mpi_tasks                 ', &
+      'number_of_physics_threads           ', &
       'suite_name                          ', &
       'suite_part                          ']
    !Array storing all registered IC file input names for each variable:
