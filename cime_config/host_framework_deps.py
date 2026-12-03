@@ -17,9 +17,8 @@ that are compiled for every configuration regardless of the suite:
         src/physics/utils/cam_constituents.F90      (src/physics/utils is
                                                      unconditional in Filepath)
         src/physics/utils/physics_data.F90
-        src/physics/ncar_ccpp/to_be_ccppized/ccpp_const_utils.F90
-                                                    (all of to_be_ccppized/ is
-                                                     copied unconditionally)
+        src/physics/utils/phys_comp.F90
+        src/physics/utils/musica_ccpp_dependencies.F90
         src/dynamics/{mpas,se}/...                  (dycore coupling)
         src/dynamics/tests/initial_conditions/*.F90 (analytic ICs)
 
@@ -45,7 +44,7 @@ delivery mechanism.
 
 The failure this prevents is a compile-time error a long way from its cause::
 
-    ccpp_const_utils.F90:13:9:
+    cam_constituents.F90:10:8:
        use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
     Fatal Error: Cannot open module file 'ccpp_constituent_prop_mod.mod'
 
@@ -87,7 +86,8 @@ HOST_REQUIRED_FRAMEWORK_MODULES = {
         "src/control/cam_comp.F90",
         "src/physics/utils/cam_constituents.F90",
         "src/physics/utils/physics_data.F90",
-        "src/physics/ncar_ccpp/to_be_ccppized/ccpp_const_utils.F90",
+        "src/physics/utils/phys_comp.F90",
+        "src/physics/utils/musica_ccpp_dependencies.F90",
         "src/dynamics/{mpas,se}/... (dycore coupling)",
         "src/dynamics/tests/initial_conditions/*.F90",
     ),

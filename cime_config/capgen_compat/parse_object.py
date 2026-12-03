@@ -20,7 +20,7 @@ class ParseObject(ParseContext):
     """ParseObject is a simple class that keeps track of an object's
     place in a file and safely produces lines from an array of lines
     >>> ParseObject('foobar.F90', []) #doctest: +ELLIPSIS
-    <parse_tools.parse_object.ParseObject object at 0x...>
+    <...ParseObject object at 0x...>
     >>> ParseObject('foobar.F90', []).filename
     'foobar.F90'
     >>> ParseObject('foobar.F90', ["##hi mom",], line_start=1).curr_line()

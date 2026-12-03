@@ -209,8 +209,8 @@ class ContextRegion(Iterable):
 class ParseContext():
     """A class for keeping track of a parsing position
     >>> ParseContext(32, "source.F90") #doctest: +ELLIPSIS
-    <parse_tools.parse_source.ParseContext object at 0x...>
-    >>> ParseContext("source.F90", 32)
+    <...ParseContext object at 0x...>
+    >>> ParseContext("source.F90", 32) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
     parse_tools.parse_source.CCPPError: ParseContext linenum must be an int
     >>> ParseContext(32, 90) #doctest: +IGNORE_EXCEPTION_DETAIL
@@ -387,7 +387,7 @@ class ParseSource():
     """
     A simple object for providing source information
     >>> ParseSource("myname", "mytype", ParseContext(13, "foo.F90")) #doctest: +ELLIPSIS
-    <parse_tools.parse_source.ParseSource object at 0x...>
+    <...ParseSource object at 0x...>
     >>> ParseSource("myname", "mytype", ParseContext(13, "foo.F90")).ptype
     'mytype'
     >>> ParseSource("myname", "mytype", ParseContext(13, "foo.F90")).name
