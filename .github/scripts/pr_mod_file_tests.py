@@ -31,7 +31,9 @@ class PrModTestFail(ValueError):
     (i.e., raise test failures without backtrace)"""
 
 #Paths whose files should never be linted:
-_SKIP_PATHS = ('git-fleximod', 'cime_config/capgen_compat/')
+_SKIP_PATHS = ('git-fleximod',
+               'cime_config/capgen_compat/',
+               'test/unit/python/capgen_compat/')
 
 #################
 #HELPER FUNCTIONS
@@ -203,8 +205,8 @@ def _main_prog():
             #Don't analyze 'git-fleximod' files, as they are an
             #external repo and thus not our responsibility.
             #
-            #Also don't analyze 'cime_config/capgen_compat' files, as
-            #they are transient capgen-v1 compatibility scaffolding:
+            #Also don't analyze 'capgen_compat' files or their unit tests,
+            #as they are transient capgen-v1 compatibility scaffolding:
             if not any(skip_path in file_obj.filename for skip_path in _SKIP_PATHS):
 
                 #Check if it is a python file:
