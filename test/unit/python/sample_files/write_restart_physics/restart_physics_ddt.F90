@@ -98,7 +98,7 @@ contains
    end subroutine init_restart_physics
 
    subroutine write_restart_physics(file, grid_id, errmsg, errflg)
-      use pio,                       only: file_desc_t, io_desc_t, pio_write_darray, pio_double
+      use pio,                       only: file_desc_t
       use cam_ccpp_cap,              only: cam_model_const_properties, cam_constituents_array
       use ccpp_kinds,                only: kind_phys
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
@@ -157,13 +157,11 @@ contains
    end subroutine write_restart_physics
 
    subroutine read_restart_physics(file)
-      use pio,                       only: file_desc_t, io_desc_t, pio_write_darray, pio_double
+      use pio,                       only: file_desc_t
       use cam_ccpp_cap,              only: cam_model_const_properties, cam_constituents_array
       use ccpp_kinds,                only: kind_phys
       use physics_data,              only: read_field
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
-      use physics_grid,              only: num_global_phys_cols
-      use cam_grid_support,          only: cam_grid_id, cam_grid_write_dist_array
       use physics_types, only: phys_state
       type(file_desc_t), intent(inout) :: file
 
