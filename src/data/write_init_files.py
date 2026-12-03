@@ -832,14 +832,13 @@ def write_use_statements(outfile, use_stmts, indent):
 def get_dimension_info(hvar):
     """Retrieve dimension information from <hvar>.
        Return the following values:
-       - The local variable name of the vertical dimension (or None)
-       - True if <hvar> has one dimension which is a horizontal dimension or
-            if <hvar> has two dimensions (horizontal and vertical)
-       - Flag if any dimensions are number_of_ccpp_constituents and needs
-            reading separate variables by constituent and reassembled into
-            host model indices.
+       - The local variable name of the vertical dimension ('lev', 'ilev', or None)
+       - True if <hvar> has a supported dimension layout for file I/O
+       - Reason string explaining why dimensions are unsupported (or '')
+       - Flag if <hvar> has a number_of_ccpp_constituents dimension (read/checked
+            from per-constituent <base_name>_<constituent> variables)
        - Flag if <hvar> is (horizontal, extra) with a non-vertical,
-            non-constituent extra dimension (read from <base_name><N> slices).
+            non-constituent extra dimension (read from <base_name><N> slices)
     """
     vdim_name = None
     legal_dims = False
@@ -855,9 +854,9 @@ def get_dimension_info(hvar):
                        (not has_constituent_dim) and
                        is_horizontal_dimension(dims[0]))
 
-    # <hvar> is only 'legal' for 2 or 3 dimensional fields (i.e., 1 or 2
-    #    dimensional variables).
-    # The second dimension must either be vertical or number of constituents.
+    # Supported shapes require a leading horizontal dimension; up to 3 variable
+    # dimensions (horizontal, vertical[, extra]) plus the constituent- and
+    # indexed-dimension cases handled below.
     # XXgoldyXX: If we ever need to read scalars, it would have to be
     #            done using global attributes, not 'infld'.
     ldims = len(dims)
@@ -954,11 +953,9 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
                                vars_init_value, set_before_use):
 
     """
-    Write the "physics_read_data" subroutine, which
-    is used to initialize required physics variables
-    by reading in the values from an Initial Conditions
-    (IC) input file. This will only be done for registry
-    variables which contain
+    Write the "physics_read_data" subroutine, which initializes required,
+    uninitialized CCPP suite input variables by reading them from an Initial
+    Conditions (IC) file.
     """
 
     # ---------------------------------
@@ -1531,9 +1528,9 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.write("do suite_idx = 1, size(suite_names, 1)", 2)
     outfile.blank_line()
 
-    # Determine physics suite required variables:
-    outfile.comment("Search for all needed CCPP input variables, so " +       \
-                    "that they can be read from input file if need be:", 3)
+    # Query suite output variables to compare against the check file:
+    outfile.comment("Query CCPP output variables modified by the suite " +    \
+                    "for comparison against the check file:", 3)
     outfile.write("call ccpp_physics_suite_variables(suite_names" +           \
                   "(suite_idx), ccpp_required_data, errmsg, errflg, " +       \
                   "input_vars=.false., output_vars=.true.)", 4)
