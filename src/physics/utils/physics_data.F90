@@ -836,7 +836,7 @@ contains
 
             if(var_found) then
                exit base_idx_loop
-            endif
+            end if
          end do const_idx_loop
       end do base_idx_loop
 
@@ -989,7 +989,7 @@ contains
 
             if(var_found) then
                exit base_idx_loop
-            endif
+            end if
          end do slice_idx_loop
       end do base_idx_loop
 
@@ -1309,7 +1309,7 @@ contains
       use mpi,            only: mpi_maxloc, mpi_sum, mpi_status_size
       use mpi,            only: mpi_2double_precision, mpi_integer
       use mpi,            only: mpi_double_precision
-      use shr_infnan_mod, only: shr_infnan_isnan
+      use shr_infnan_mod, only: shr_infnan_isnan, shr_infnan_qnan, assignment(=)
       use cam_logfile,    only: debug_output, DEBUGOUT_INFO
 
       !Max possible length of variable name in file:
@@ -1392,15 +1392,14 @@ contains
             local_count        = 0
 
             do col = 1, size(buffer)
-               ! First, check if there are NaNs anywhere in the state
-               if (shr_infnan_isnan(current_value(col))) then
+               ! Check for NaNs in model state or snapshot before computing diffs:
+               if (shr_infnan_isnan(current_value(col)) .or.                 &
+                   shr_infnan_isnan(buffer(col))) then
                   nan_count = nan_count + 1
 
-                  if (.not. has_nan) then ! First NaN found for this variable
+                  if (.not. has_nan) then
                      has_nan = .true.
-
-                     ! Set max diff to NaN (if not already) to signal NaN was found
-                     max_diff(1) = current_value(col) - buffer(col) ! = nan
+                     max_diff(1) = shr_infnan_qnan
                      max_diff_col = col
                   end if
                else
@@ -1418,10 +1417,13 @@ contains
                      diff = abs(current_value(col) - buffer(col)) /              &
                         abs(current_value(col))
                   end if
-                  ! Only update max diff if greater and not already nan:
-                  if (diff > max_diff(1) .and. .not. has_nan) then
-                     max_diff(1)  = diff
-                     max_diff_col = col
+                  ! Once a NaN is recorded, keep max_diff locked to that first NaN
+                  ! (and avoid '>' on NaN, which raises FE_INVALID):
+                  if (.not. has_nan) then
+                     if (diff > max_diff(1)) then
+                        max_diff(1)  = diff
+                        max_diff_col = col
+                     end if
                   end if
                   if (diff > min_difference) then
                      diff_count = diff_count + 1
@@ -1518,7 +1520,7 @@ contains
       use mpi,            only: mpi_2double_precision, mpi_integer
       use mpi,            only: mpi_double_precision
       use vert_coord,     only: pver, pverp
-      use shr_infnan_mod, only: shr_infnan_isnan
+      use shr_infnan_mod, only: shr_infnan_isnan, shr_infnan_qnan, assignment(=)
       use cam_logfile,    only: debug_output, DEBUGOUT_INFO
 
       !Max possible length of variable name in file:
@@ -1617,15 +1619,14 @@ contains
 
             do lev = 1, num_levs
                do col = 1, size(buffer(:,lev))
-                  ! First, check if there are NaNs anywhere in the state
-                  if (shr_infnan_isnan(current_value(col, lev))) then
+                  ! Check for NaNs in model state or snapshot before computing diffs:
+                  if (shr_infnan_isnan(current_value(col, lev)) .or.         &
+                      shr_infnan_isnan(buffer(col, lev))) then
                      nan_count = nan_count + 1
 
-                     if (.not. has_nan) then ! First NaN found for this variable
+                     if (.not. has_nan) then
                         has_nan = .true.
-
-                        ! Set max diff to NaN (if not already) to signal NaN was found
-                        max_diff(1) = current_value(col,lev) - buffer(col,lev) ! = nan
+                        max_diff(1) = shr_infnan_qnan
                         max_diff_col = col
                         max_diff_lev = lev
                      end if
@@ -1644,10 +1645,14 @@ contains
                         diff = abs(current_value(col, lev) - buffer(col, lev)) / &
                            abs(current_value(col, lev))
                      end if
-                     if (diff > max_diff(1)) then
-                        max_diff(1) = diff
-                        max_diff_col = col
-                        max_diff_lev = lev
+                     ! Once a NaN is recorded, keep max_diff locked to that first NaN
+                     ! (and avoid '>' on NaN, which raises FE_INVALID):
+                     if (.not. has_nan) then
+                        if (diff > max_diff(1)) then
+                           max_diff(1)  = diff
+                           max_diff_col = col
+                           max_diff_lev = lev
+                        end if
                      end if
                      !Determine if diff is large enough to be considered a "hit"
                      if (diff > min_difference) then
@@ -1753,6 +1758,7 @@ contains
       use mpi,            only: mpi_maxloc, mpi_sum, mpi_status_size
       use mpi,            only: mpi_2double_precision, mpi_integer, mpi_double_precision
       use vert_coord,     only: pver, pverp
+      use shr_infnan_mod, only: shr_infnan_isnan, shr_infnan_qnan, assignment(=)
       use cam_logfile,    only: debug_output, DEBUGOUT_INFO
 
       !Max possible length of variable name in file:
@@ -1858,16 +1864,14 @@ contains
             do extra_dim = 1, size(buffer, 3)
                do lev = 1, num_levs
                   do col = 1, size(buffer(:,lev,extra_dim))
-                     ! Check for NaNs first
-                     if (current_value(col, lev, extra_dim) /= current_value(col, lev, extra_dim) .or. &
-                         buffer(col, lev, extra_dim) /= buffer(col, lev, extra_dim)) then
+                     ! Check for NaNs in model state or snapshot before computing diffs:
+                     if (shr_infnan_isnan(current_value(col, lev, extra_dim)) .or. &
+                         shr_infnan_isnan(buffer(col, lev, extra_dim))) then
                         nan_count = nan_count + 1
+
                         if (.not. has_nan) then
                            has_nan = .true.
-
-                           ! Force max_diff to NaN to signal NaN found
-                           max_diff(1) = current_value(col, lev, extra_dim) - &
-                                         buffer(col, lev, extra_dim)
+                           max_diff(1)        = shr_infnan_qnan
                            max_diff_col       = col
                            max_diff_lev       = lev
                            max_diff_extra_dim = extra_dim
@@ -1889,11 +1893,15 @@ contains
                                   abs(current_value(col, lev, extra_dim))
                         end if
 
-                        if (diff > max_diff(1)) then
-                           max_diff(1) = diff
-                           max_diff_col       = col
-                           max_diff_lev       = lev
-                           max_diff_extra_dim = extra_dim
+                        ! Once a NaN is recorded, keep max_diff locked to that first NaN
+                        ! (and avoid '>' on NaN, which raises FE_INVALID):
+                        if (.not. has_nan) then
+                           if (diff > max_diff(1)) then
+                              max_diff(1)        = diff
+                              max_diff_col       = col
+                              max_diff_lev       = lev
+                              max_diff_extra_dim = extra_dim
+                           end if
                         end if
 
                         if (diff > min_difference) then
