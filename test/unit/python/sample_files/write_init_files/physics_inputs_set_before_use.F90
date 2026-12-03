@@ -330,7 +330,7 @@ contains
       ! Loop over CCPP physics/chemistry suites:
       do suite_idx = 1, size(suite_names, 1)
 
-         ! Search for all needed CCPP input variables, so that they can be read from input file if need be:
+         ! Query CCPP output variables modified by the suite for comparison against the check file:
             call ccpp_physics_suite_variables(suite_names(suite_idx), ccpp_required_data, errmsg, errflg, input_vars=.false., output_vars=.true.)
 
          ! Loop over all required variables as specified by CCPP suite:
