@@ -2950,7 +2950,7 @@ contains
 
          ! Accumulation buffer
          ierr = pio_inq_varid(rh_file, trim(fname), vdesc)
-         call cam_pio_handle_error(ierr, subname//'cannot find "'//trim(fname)//'" on "'//trim(rh_file_path)) //'"'
+         call cam_pio_handle_error(ierr, subname//'cannot find "'//trim(fname)//'" on "'//trim(rh_file_path)//'"')
          if (frank == 1) then
             ! There is no 1-D distributed read; read through a (n,1) array
             ! with the same decomposition used for the 1-D write.
