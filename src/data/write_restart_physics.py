@@ -322,7 +322,7 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
     """
     outfile.write("subroutine write_restart_physics(file, grid_id, errmsg, errflg)", 1)
 
-    use_stmts = [["pio", ["file_desc_t", "io_desc_t", "pio_write_darray", "pio_double"]],
+    use_stmts = [["pio", ["file_desc_t"]],
                  ["cam_ccpp_cap", ["cam_model_const_properties","cam_constituents_array"]],
                  ["ccpp_kinds", ["kind_phys"]],
                  ["ccpp_constituent_prop_mod", ["ccpp_constituent_prop_ptr_t"]],
@@ -427,13 +427,11 @@ def write_read_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
     """
     outfile.write("subroutine read_restart_physics(file)", 1)
 
-    use_stmts = [["pio", ["file_desc_t", "io_desc_t", "pio_write_darray", "pio_double"]],
+    use_stmts = [["pio", ["file_desc_t"]],
                  ["cam_ccpp_cap", ["cam_model_const_properties","cam_constituents_array"]],
                  ["ccpp_kinds", ["kind_phys"]],
                  ["physics_data", ["read_field"]],
-                 ["ccpp_constituent_prop_mod", ["ccpp_constituent_prop_ptr_t"]],
-                 ["physics_grid", ["num_global_phys_cols"]],
-                 ["cam_grid_support", ["cam_grid_id", "cam_grid_write_dist_array"]]]
+                 ["ccpp_constituent_prop_mod", ["ccpp_constituent_prop_ptr_t"]]]
     write_use_statements(outfile, use_stmts, 2)
     for var in sorted(used_vars):
         outfile.write(f"use physics_types, only: {var}", 2)
@@ -462,8 +460,10 @@ def write_read_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
             # PEVERWHEE - TODO: handle nonstandard dimensions!
             if 'layer' in value['dims'][1]:
                 vertdim = 'lev'
-            else:
+            elif 'interface' in value['dims'][1]:
                 vertdim = 'ilev'
+            else:
+                raise ValueError(f"Unsupported vertical dimension, {value['dims'][1]}")
             # end if
             outfile.comment(f"Read required restart variable '{value['stdname']}' from file", 2)
             outfile.write(f"call read_field(file, '{value['stdname']}', ['{value['diag_name']}'], '{vertdim}', timestep, {key})", 2)

@@ -299,7 +299,7 @@ contains
       call topography_statics_read_file()
 
       if (.not. initial_run_in) then
-         call cam_read_restart(dyn_in, dyn_out, stop_ymd, stop_tod)
+         call cam_read_restart(dyn_in, dyn_out)
       end if
 
       call stepon_init(cam_runtime_opts, dyn_in, dyn_out)

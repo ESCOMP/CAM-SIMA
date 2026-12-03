@@ -113,25 +113,18 @@ CONTAINS
 
 !========================================================================================
 
-  subroutine cam_read_restart(dyn_in, dyn_out, stop_ymd, stop_tod)
+  subroutine cam_read_restart(dyn_in, dyn_out)
     use dyn_comp,         only: dyn_import_t, dyn_export_t
     use cam_initfiles,    only: initial_file_get_id
     use pio,              only: file_desc_t
     use cam_control_mod,  only: restart_run
     use restart_physics,  only: read_restart_physics
     use restart_dynamics, only: read_restart_dynamics
-    use cam_abortutils,   only: endrun
-    use cam_grid_support, only: cam_grid_id, cam_grid_dimensions
     use cam_history,      only: read_restart_history
     type(dyn_import_t), intent(inout) :: dyn_in
     type(dyn_export_t), intent(inout) :: dyn_out
-    integer,            intent(in)    :: stop_ymd
-    integer,            intent(in)    :: stop_tod
     ! Local variables
     type(file_desc_t), pointer :: fh_restart
-    integer                    :: grid_id
-    integer                    :: grid_dims(2)
-    integer                    :: nhdims
 
     fh_restart => initial_file_get_id()
 

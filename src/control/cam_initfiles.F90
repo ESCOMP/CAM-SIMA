@@ -240,8 +240,9 @@ CONTAINS
    !=======================================================================
 
    subroutine cam_initfiles_open()
-      use ioFileMod,    only: cam_get_file
-      use string_utils, only: to_str
+      use ioFileMod,      only: cam_get_file
+      use string_utils,   only: to_str
+      use cam_abortutils, only: check_allocate
 
       ! Open the initial conditions and topography files.
       ! ncdata_loc: filepath of initial file on local disk
@@ -265,11 +266,8 @@ CONTAINS
          end if
          call cam_get_file(ncdata, ncdata_loc)
          allocate(fh_ini, stat=iret, errmsg=errmsg)
-         if (iret /= 0) then
-            call endrun(subname//': allocate fh_ini failed with stat: '//&
-                        to_str(iret)//', errmsg: '//trim(errmsg))
-         end if
-
+         call check_allocate(iret, subname, 'fh_ini',                   &
+                             file=__FILE__, line=__LINE__, errmsg=errmsg)
          call cam_pio_openfile(fh_ini, ncdata_loc, pio_nowrite)
       else
          fh_ini => fh_restart

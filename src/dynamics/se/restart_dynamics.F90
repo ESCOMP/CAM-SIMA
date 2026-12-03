@@ -525,7 +525,7 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
    use parallel_mod,     only: par
    use spmd_utils,       only: iam, masterproc
    use cam_logfile,      only: iulog
-   use dimensions_mod,   only: np, npsq, ne, nc, nelemd, fv_nphys, nlev, ntrac
+   use dimensions_mod,   only: np, npsq, ne, nc, nelemd, use_cslam, nlev, ntrac
    use cam_pio_utils,    only: pio_subsystem, cam_pio_handle_error
    use ref_pres,         only: ptop_ref
    use hycoef,           only: hybi, hyai, ps0
@@ -538,6 +538,7 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
    use se_dyn_time_mod,  only: TimeLevel_Qdp
    use cam_ccpp_cap,     only: cam_model_const_properties, cam_ccpp_number_constituents
    use cam_abortutils,   only: check_allocate
+   use shr_kind_mod,     only: cl=>shr_kind_cl, cx=>shr_kind_cx
    use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
 
    type(file_desc_t),  intent(inout) :: restart_file
@@ -576,8 +577,8 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
    logical :: readvar
    logical :: advected
 
-   character(len=256) :: const_diag_name
-   character(len=512) :: errmsg
+   character(len=cl) :: const_diag_name
+   character(len=cx) :: errmsg
    character(len=*), parameter :: subname = 'read_restart_dynamics'
    !----------------------------------------------------------------------------
 
@@ -600,17 +601,17 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
    ierr = PIO_Get_Att(restart_file, PIO_GLOBAL, 'ne', fne)
    ierr = PIO_Get_Att(restart_file, PIO_GLOBAL, 'np', fnp)
    if (ne /= fne .or. np /= fnp) then
-      write(iulog,*) 'Restart file np or ne does not match model. np (file, model):', &
+      write(errmsg,*) ': Restart file np or ne does not match model. np (file, model):', &
                      fnp, np, ' ne (file, model) ', fne, ne
-      call endrun(subname//': Restart file np or ne does not match model.')
+      call endrun(subname//trim(errmsg))
    end if
 
    ierr = PIO_Inq_DimID(restart_file, 'lev', nlev_dimid)
    ierr = PIO_Inq_dimlen(restart_file, nlev_dimid, fnlev)
    if (nlev /= fnlev) then
-      write(iulog,*) 'Restart file nlev does not match model. nlev (file, namelist):', &
+      write(errmsg,*) ': Restart file nlev does not match model. nlev (file, namelist):', &
                      fnlev, nlev
-      call endrun(subname//': Restart file nlev does not match model.')
+      call endrun(subname//trim(errmsg))
    end if
 
    ! variable descriptors of required dynamics fields
@@ -674,15 +675,15 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
 
    ! read cslam fields
 
-   if (fv_nphys > 0) then
+   if (use_cslam) then
 
       ! Checks that file and model dimensions agree.
 
       ierr = PIO_Get_Att(restart_file, PIO_GLOBAL, 'nc', fnc)
       if (nc /= fnc) then
-         write(iulog,*) 'Restart file nc does not match model. nc (file, model):',fnc,nc,&
+         write(errmsg,*) ': Restart file nc does not match model. nc (file, model):',fnc,nc,&
              ' ne (file, model) ', fne, ne
-         call endrun(subname//': Restart file nc does not match model.')
+         call endrun(subname//trim(errmsg))
       end if
 
       ierr = PIO_Inq_DimID(restart_file, 'ncol_fvm', ncol_fvm_dimid)
@@ -693,12 +694,14 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
       call cam_grid_dimensions(grid_id, grid_dimlens)
 
       if (ncols_fvm /= grid_dimlens(1)) then
-         write(iulog,*) 'Restart file ncol_fvm does not match model. ncols_fvm (file, model):',&
+         write(errmsg,*) ': Restart file ncol_fvm does not match model. ncols_fvm (file, model):',&
                         ncols_fvm, grid_dimlens(1)
-         call endrun(subname//': Restart file ncols_fvm does not match model.')
+         call endrun(subname//trim(errmsg))
       end if
 
-      allocate(var3d_fvm(nc*nc,nlev,nelemd))
+      allocate(var3d_fvm(nc*nc,nlev,nelemd), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'var3d_fvm', file=__FILE__, line=__LINE__, errmsg=errmsg)
+
       var3d_fvm = 0._r8
 
       ! dp_fvm
@@ -748,7 +751,7 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
          end do
       end do
 
-   end if
+   end if ! use_cslam
 
    call pio_seterrorhandling(restart_file, err_handling)
 

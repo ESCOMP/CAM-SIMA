@@ -474,13 +474,14 @@ contains
       allocate(max_fields_list(max_fields), stat=ierr, errmsg=errmsg)
       call check_allocate(ierr, subname, 'max_fields_list', file=__FILE__, &
             line=__LINE__-1, errmsg=errmsg)
-      inst_fields_idx = 1
-      avg_fields_idx = 1
-      var_fields_idx = 1
-      min_fields_idx = 1
-      max_fields_idx = 1
 
       do idx = 1, size(hist_configs)
+         min_fields_idx = 0
+         max_fields_idx = 0
+         avg_fields_idx = 0
+         var_fields_idx = 0
+         inst_fields_idx = 0
+
          if (trim(hist_precision(idx)) == 'REAL32') then
             rl_kind = REAL32
          else if (trim(hist_precision(idx)) == 'REAL64') then
@@ -492,22 +493,23 @@ contains
          ! Grab field lists by flag
          do fld_idx = 1, num_fields(idx)
             if (trim(avg_flag(fld_idx, idx)) == 'avg') then
-               avg_fields(avg_fields_idx) = field_list(fld_idx, idx)
                avg_fields_idx = avg_fields_idx + 1
+               avg_fields(avg_fields_idx) = field_list(fld_idx, idx)
             else if (trim(avg_flag(fld_idx, idx)) == 'lst') then
-               inst_fields(inst_fields_idx) = field_list(fld_idx, idx)
                inst_fields_idx = inst_fields_idx + 1
+               inst_fields(inst_fields_idx) = field_list(fld_idx, idx)
             else if (trim(avg_flag(fld_idx, idx)) == 'min') then
-               min_fields(min_fields_idx) = field_list(fld_idx, idx)
                min_fields_idx = min_fields_idx + 1
+               min_fields(min_fields_idx) = field_list(fld_idx, idx)
             else if (trim(avg_flag(fld_idx, idx)) == 'max') then
-               max_fields_list(max_fields_idx) = field_list(fld_idx, idx)
                max_fields_idx = max_fields_idx + 1
+               max_fields_list(max_fields_idx) = field_list(fld_idx, idx)
             else if (trim(avg_flag(fld_idx, idx)) == 'var') then
-               var_fields(var_fields_idx) = field_list(fld_idx, idx)
                var_fields_idx = var_fields_idx + 1
+               var_fields(var_fields_idx) = field_list(fld_idx, idx)
             else
-               write(errmsg,*) subname, ': Invalid averaging flag for field ', trim(field_list(fld_idx,idx)), ' flag = ', trim(avg_flag(fld_idx,idx))
+               write(errmsg,*) subname, ': Invalid averaging flag for field "', trim(field_list(fld_idx,idx)), '" flag = "',&
+                   trim(avg_flag(fld_idx,idx)), '"'
                call endrun(errmsg)
             end if
          end do
@@ -519,8 +521,8 @@ contains
 
          ! Make sure no configs have changed from previous run
          call rest_config%configure(volume(idx), rl_kind, max_frames(idx), output_freq(idx), &
-             hfile_type_restart, filename_spec, collect_patch_output, inst_fields(:inst_fields_idx - 1), avg_fields(:avg_fields_idx - 1), &
-             min_fields(:min_fields_idx - 1), max_fields_list(:max_fields_idx - 1), var_fields(:var_fields_idx - 1), write_nstep0)
+             hfile_type_restart, filename_spec, collect_patch_output, inst_fields(:inst_fields_idx), avg_fields(:avg_fields_idx), &
+             min_fields(:min_fields_idx), max_fields_list(:max_fields_idx), var_fields(:var_fields_idx), write_nstep0)
 
          call rest_config%check_restart_consistency(hist_configs(idx))
 
@@ -528,12 +530,6 @@ contains
          call hist_configs(idx)%overwrite_restart_info(num_frames(idx), current_files(idx,:), beg_time(idx))
 
          call rest_config%reset()
-
-         min_fields_idx = 1
-         max_fields_idx = 1
-         avg_fields_idx = 1
-         var_fields_idx = 1
-         inst_fields_idx = 1
 
       end do
 

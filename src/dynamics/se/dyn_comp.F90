@@ -2,7 +2,7 @@ module dyn_comp
 
 ! CAM interfaces to the SE Dynamical Core
 
-use shr_kind_mod,           only: r8=>shr_kind_r8, cl=>shr_kind_cl
+use shr_kind_mod,           only: r8=>shr_kind_r8, cl=>shr_kind_cl, cx=>shr_kind_cx
 use dynconst,               only: pi
 
 !SE dycore:
@@ -1095,7 +1095,7 @@ subroutine set_advected_constituent_index()
    use cam_constituents, only: num_advected, num_constituents, const_is_advected
 
    integer            :: m, m_cnst, iret
-   character(len=512) :: errmsg
+   character(len=cx)  :: errmsg
    character(len=*), parameter :: subname = 'set_advected_constituent_index'
    !----------------------------------------------------------------------------
 

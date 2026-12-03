@@ -974,7 +974,6 @@ contains
       use cam_hist_restart, only: hist_restart_read
       ! Dummy variables
       type(file_desc_t), intent(inout) :: restart_file
-      integer :: ierr
 
       if (max_num_fields == 0) then
         ! Don't do anything if there aren't any history fields

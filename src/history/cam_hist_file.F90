@@ -8,7 +8,7 @@ module cam_hist_file
    use cam_history_support, only: fieldname_suffix_len
    use cam_history_support, only: interp_info_t
    use cam_history_support, only: max_avgflag_len
-   use shr_kind_mod,        only: r8 => shr_kind_r8, CL => SHR_KIND_CL
+   use shr_kind_mod,        only: r8 => shr_kind_r8, cl => shr_kind_cl
    use hist_field,          only: hist_field_info_t
    use hist_hash_table,     only: hist_hash_table_t
    use cam_grid_support,    only: max_split_files
@@ -90,14 +90,14 @@ module cam_hist_file
       logical,                       private :: files_open = .false.
       type(interp_info_t), pointer,  private :: interp_info => NULL()
       type(pio_ids_t),               private :: hist_pio_ids
-      character(len=CL), allocatable, private :: file_names(:)
+      character(len=cl), allocatable, private :: file_names(:)
 
       ! Field list
       type(hist_field_info_t), allocatable, private :: field_list(:)
       type(hist_hash_table_t),          private :: field_list_hash_table
 
       ! Restart info
-      character(len=CL), allocatable, private :: restart_file_name
+      character(len=cl), allocatable, private :: restart_file_name
       type(file_desc_t),             private :: restart_file
       type(pio_ids_t),               private :: restart_pio_ids
       type(var_desc_t), allocatable, private :: restart_file_varids(:,:)
@@ -194,11 +194,11 @@ contains
       use cam_abortutils, only: check_allocate
       ! Dummy arguments
       class(hist_file_t), intent(in) :: this
-      character(len=CL), allocatable :: cfiles(:)
+      character(len=cl), allocatable :: cfiles(:)
 
       character(len=1) :: accum_types(max_split_files)
       integer :: file_idx, ierr
-      character(len=CL) :: errmsg
+      character(len=cl) :: errmsg
       character(len=*), parameter :: subname = 'config_filename: '
 
       accum_types(instantaneous_file_index) = 'i'
@@ -225,7 +225,7 @@ contains
 
       character(len=1) :: accum_types(max_split_files)
       integer          :: file_idx, ierr
-      character(len=CL) :: errmsg
+      character(len=cl) :: errmsg
       character(len=*), parameter :: subname = 'config_set_filenames: '
 
       if (allocated(this%file_names)) then
@@ -285,7 +285,7 @@ contains
    pure function config_get_filenames(this) result(cfiles)
       ! Dummy arguments
       class(hist_file_t), intent(in) :: this
-      character(len=CL)              :: cfiles(max_split_files)
+      character(len=cl)              :: cfiles(max_split_files)
 
       if (.not. allocated(this%file_names)) then
          cfiles = ['UNSET','UNSET']
@@ -300,7 +300,7 @@ contains
    pure function config_get_restart_filename(this) result(rhfile)
       ! Dummy arguments
       class(hist_file_t), intent(in) :: this
-      character(len=CL)              :: rhfile
+      character(len=cl)              :: rhfile
 
       rhfile = this%restart_file_name
 
@@ -645,13 +645,13 @@ contains
    ! ========================================================================
 
    function config_output_freq(this) result(out_freq)
-      use shr_kind_mod,   only: CS => SHR_KIND_CS
+      use shr_kind_mod,   only: cs => shr_kind_cs
       use shr_string_mod, only: to_lower => shr_string_toLower
       ! Dummy arguments
       class(hist_file_t), intent(in) :: this
-      character(len=CL)                     :: out_freq
+      character(len=cl)                     :: out_freq
       ! Local variable
-      character(len=CS) :: out_opt
+      character(len=cs) :: out_opt
       character(len=1)  :: plural
 
       select case(to_lower(trim(this%output_freq_type)))
@@ -811,6 +811,7 @@ contains
       ! Used to confirm no history configuration has changed upon restart
       use cam_abortutils, only: endrun
       use string_utils,   only: stringify
+      use shr_kind_mod,   only: cm => shr_kind_cm
       ! Dummy arguments
       class(hist_file_t),         intent(in)    :: this
       class(hist_file_t),         intent(in)    :: hist_comp
@@ -819,11 +820,10 @@ contains
       logical :: has_field_error
       integer :: field_idx, hist_idx
       character(len=1024) :: errstr
-      character(len=256)  :: tmpstr
-      character(len=128)  :: fieldlist_str1
-      character(len=128)  :: fieldlist_str2
+      character(len=cm)  :: fieldlist_str1
+      character(len=cm)  :: fieldlist_str2
       character(len=max_fldlen), allocatable :: hist_field_list(:)
-      character(len=3), allocatable :: hist_accum_list(:)
+      character(len=max_avgflag_len), allocatable :: hist_accum_list(:)
 
       has_error = .false.
       has_field_error = .false.
@@ -832,29 +832,29 @@ contains
       ! Check volume name
       ! It's an immediate error if there's a volume name mismatch (not worth trying to compare the rest of the fields)
       if (trim(this%volume) /= trim(hist_comp%get_volume())) then
-         tmpstr = 'Old: '//trim(hist_comp%get_volume())//new_line('')//'Restart: '//trim(this%volume)
-         errstr = trim(errstr)//new_line('')//'History volume name mismatch or missing volume.'//new_line('')//trim(tmpstr)
+         errstr = trim(errstr)//new_line('')//'History volume name mismatch or missing volume.'//new_line('')//&
+                  'Old: '//trim(hist_comp%get_volume())//new_line('')//'Restart: '//trim(this%volume)
          call endrun(trim(errstr))
       end if
 
       ! Check precision
       if (trim(this%precision()) /= trim(hist_comp%precision())) then
-         tmpstr = 'Old: '//trim(hist_comp%precision())//new_line('')//'Restart: '//trim(this%precision())
-         errstr = trim(errstr)//new_line('')//'Precision mismatch for volume '//trim(this%volume)//new_line('')//trim(tmpstr)
+         errstr = trim(errstr)//new_line('')//'Precision mismatch for volume '//trim(this%volume)//new_line('')//&
+                 'Old: '//trim(hist_comp%precision())//new_line('')//'Restart: '//trim(this%precision())
          has_error = .true.
       end if
 
       ! Check max frames
       if (this%max_frames /= hist_comp%max_frame()) then
-         tmpstr = 'Old: '//stringify([hist_comp%max_frame()])//new_line('')//'Restart: '//stringify([this%max_frames])
-         errstr = trim(errstr)//new_line('')//'Max frames mismatch for volume '//trim(this%volume)//new_line('')//trim(tmpstr)
+         errstr = trim(errstr)//new_line('')//'Max frames mismatch for volume '//trim(this%volume)//new_line('')//&
+                 'Old: '//stringify([hist_comp%max_frame()])//new_line('')//'Restart: '//stringify([this%max_frames])
          has_error = .true.
       end if
 
       ! Check frequency
       if (trim(this%output_freq()) /= trim(hist_comp%output_freq())) then
-         tmpstr = 'Old: '//trim(hist_comp%output_freq())//new_line('')//'Restart: '//trim(this%output_freq())
-         errstr = trim(errstr)//new_line('')//'Output frequency mismatch for volume '//trim(this%volume)//new_line('')//trim(tmpstr)
+         errstr = trim(errstr)//new_line('')//'Output frequency mismatch for volume '//trim(this%volume)//new_line('')//&
+                 'Old: '//trim(hist_comp%output_freq())//new_line('')//'Restart: '//trim(this%output_freq())
          has_error = .true.
       end if
 
@@ -921,7 +921,7 @@ contains
       real(r8),              intent(in) :: beg_time
       ! Local variables
       integer :: file_idx, ierr
-      character(len=256) :: errmsg
+      character(len=cl) :: errmsg
       character(len=*), parameter :: subname = 'config_overwrite_restart_info'
 
       this%num_samples = frames
@@ -982,7 +982,7 @@ contains
       character(len=*), optional, intent(in)    :: interp_grid
       character(len=*), optional, intent(in)    :: interp_type
       ! Local variables
-      character(len=CM) :: errmsg
+      character(len=cm) :: errmsg
       integer           :: last_char
       integer           :: ierr
       integer           :: num_fields
@@ -1195,6 +1195,7 @@ contains
       use spmd_utils,          only: masterproc
       use cam_abortutils,      only: check_allocate, endrun
       use shr_kind_mod,        only: CM => shr_kind_cm
+      use shr_const_mod,       only: seconds_per_day=>shr_const_cday
 
       ! Dummy arguments
       class(hist_file_t),        intent(inout) :: this
@@ -1210,12 +1211,11 @@ contains
       class(hist_field_info_t), pointer :: field_ptr
       class(hist_hashable_t), pointer :: field_ptr_entry
       character(len=*), parameter :: subname = 'hist:config_set_up_fields: '
-      real(r8), parameter :: seconds_per_day = 86400._r8
       integer, allocatable :: dimensions(:)
       integer, allocatable :: field_shape(:)
       integer, allocatable :: beg_dim(:)
       integer, allocatable :: end_dim(:)
-      character(len=CM)    :: errmsg
+      character(len=cm)    :: errmsg
       type(hist_log_messages) :: errors
 
       this%beg_time = day + (sec/seconds_per_day)
@@ -1818,7 +1818,6 @@ contains
       use cam_pio_utils,       only: cam_pio_handle_error
       use string_utils,        only: date2yyyymmdd, sec2hms
       use cam_history_support, only: max_chars
-      use cam_logfile, only: iulog
       ! Dummy arguments
       class(hist_file_t), intent(inout) :: this
       type(file_desc_t),  intent(inout) :: hist_file
@@ -1904,7 +1903,7 @@ contains
 
    function config_field_dimids(this, field_index, header_info, mdimids, timdim, &
                    include_time, num_hdims) result(dimids)
-      ! Return the following dimension IDs for the field at <field_index:
+      ! Return the following dimension IDs for the field at <field_index>:
       !    1. horizontal grid dims
       !    2. field (mdim) dims
       !    3. time (optional, not included for restarts)
@@ -2234,6 +2233,7 @@ contains
       use spmd_utils,    only: masterproc
       use perf_mod,      only: t_startf, t_stopf
       use cam_pio_utils, only: cam_pio_handle_error
+      use shr_const_mod, only: cday=>shr_const_cday
       ! Dummy arguments
       class(hist_file_t), intent(inout) :: this
       ! Local variables
@@ -2260,7 +2260,7 @@ contains
       call get_curr_date(yr, mon, day, ncsec)
       ncdate = yr*10000 + mon*100 + day
       call get_curr_time(ndcur, nscur)
-      time = ndcur + nscur/86400._r8
+      time = ndcur + nscur/cday
       time_interval(1) = this%beg_time
       time_interval(2) = time
 
@@ -2487,7 +2487,7 @@ contains
       integer                        :: idx
       real(r8), allocatable          :: field_data(:,:,:)
       type(hist_log_messages)        :: errors
-      character(len=CL)              :: errmsg
+      character(len=cl)              :: errmsg
       character(len=*), parameter    :: subname = 'config_write_field: '
 
       !!! Get the field's shape and decomposition
@@ -2594,6 +2594,7 @@ contains
       use cam_grid_support, only: cam_grid_write_dist_array
       use hist_msg_handler, only: hist_log_messages
       use cam_logfile,      only: iulog
+      use string_utils,     only: stringify
       ! Dummy arguments
       class(hist_file_t),      intent(inout) :: this
       type(file_desc_t),       intent(inout) :: hist_file
@@ -2638,7 +2639,7 @@ contains
                     stat=ierr, errmsg=errmsg)
             call check_allocate(ierr, subname, 'var_buffer_3d', file=__FILE__, line=__LINE__-2, errmsg=errmsg)
          else
-            call endrun(subname//'unsupported rank for variance field "'//trim(field%diag_name())//'"', &
+            call endrun(subname//'unsupported rank "'//trim(stringify([rank]))//'" for variance field "'//trim(field%diag_name())//'"', &
                     file=__FILE__, line=__LINE__)
          end if
       end if
@@ -2755,7 +2756,7 @@ contains
       ! This mirrors what config_define_file sets up for a new file and is
       ! the equivalent of the reopen + h_inquire done in CAM's
       ! read_restart_history.
-      use pio,           only: pio_write, pio_inq_varid, pio_file_is_open
+      use pio,           only: pio_write, pio_inq_varid
       use pio,           only: pio_seterrorhandling, PIO_BCAST_ERROR
       use cam_pio_utils, only: cam_pio_openfile, cam_pio_handle_error
       use cam_abortutils, only: check_allocate, endrun
@@ -2769,7 +2770,7 @@ contains
       integer :: num_patches
       logical :: open_file
       character(len=max_fldlen) :: fname_tmp
-      character(len=CL) :: file_name
+      character(len=cl) :: file_name
       character(len=cl) :: errmsg
       character(len=*), parameter :: subname = 'config_reopen_files: '
 
@@ -2900,6 +2901,7 @@ contains
       use hist_api,         only: hist_field_set_var_buffer
       use cam_abortutils,   only: endrun, check_allocate
       use hist_msg_handler, only: hist_log_messages
+      use string_utils,     only: stringify
       use cam_logfile,      only: iulog
       ! Dummy arguments
       class(hist_file_t), intent(inout) :: this
@@ -2917,7 +2919,7 @@ contains
       integer,  allocatable :: dim_sizes(:)
       integer :: field_index, idx, frank, field_decomp, ncol_local
       character(len=max_fldlen) :: fname
-      character(len=CL) :: errmsg
+      character(len=cl) :: errmsg
       type(hist_log_messages) :: errors
       character(len=*), parameter :: subname = 'config_read_rh_file: '
 
@@ -2948,7 +2950,7 @@ contains
 
          ! Accumulation buffer
          ierr = pio_inq_varid(rh_file, trim(fname), vdesc)
-         call cam_pio_handle_error(ierr, subname//'cannot find '//trim(fname)//' on '//trim(rh_file_path))
+         call cam_pio_handle_error(ierr, subname//'cannot find "'//trim(fname)//'" on "'//trim(rh_file_path)) //'"'
          if (frank == 1) then
             ! There is no 1-D distributed read; read through a (n,1) array
             ! with the same decomposition used for the 1-D write.
@@ -2968,7 +2970,7 @@ contains
             call hist_field_set_buffer(this%field_list(field_index), tmpvar3d, logger=errors)
             deallocate(tmpvar3d)
          else
-            call endrun(subname//'unsupported rank for restart field '//trim(fname), &
+            call endrun(subname//'unsupported rank "'//trim(stringify([frank]))//'" for restart field "'//trim(fname)//'"', &
                     file=__FILE__, line=__LINE__)
          end if
          if (errors%num_errors() > 0) then
@@ -2979,7 +2981,7 @@ contains
 
          ! Number of samples (per column), as in config_write_restart_fields
          ierr = pio_inq_varid(rh_file, trim(fname)//'_nacs', vdesc)
-         call cam_pio_handle_error(ierr, subname//'cannot find '//trim(fname)//'_nacs on '//trim(rh_file_path))
+         call cam_pio_handle_error(ierr, subname//'cannot find "'//trim(fname)//'_nacs" on "'//trim(rh_file_path)//'"')
          allocate(num_samples(ncol_local, 1), stat=ierr, errmsg=errmsg)
          call check_allocate(ierr, subname, 'num_samples', file=__FILE__, line=__LINE__-1, errmsg=errmsg)
          call cam_grid_read_dist_array(rh_file, field_decomp, [ncol_local], [field_shape(1)], num_samples, vdesc)
@@ -2989,7 +2991,7 @@ contains
          ! Variance buffer for standard-deviation ('var') fields
          if (this%field_list(field_index)%accumulate_type() == 'var') then
             ierr = pio_inq_varid(rh_file, trim(fname)//'_var_buffer', vdesc)
-            call cam_pio_handle_error(ierr, subname//'cannot find '//trim(fname)//'_var_buffer on '// &
+            call cam_pio_handle_error(ierr, subname//'cannot find "'//trim(fname)//'_var_buffer" on '// &
                     trim(rh_file_path))
             if (frank == 1) then
                call cam_grid_read_dist_array(rh_file, field_decomp, [ncol_local], [field_shape(1)], &
@@ -3109,11 +3111,11 @@ contains
       character(len=flen) :: hist_output_frequency
       logical             :: hist_collect_patch_output
       character(len=flen) :: hist_file_type
-      character(len=CL)   :: hist_filename_spec
+      character(len=cl)   :: hist_filename_spec
       logical             :: hist_write_nstep0
       ! Local variables (other)
       integer             :: ierr
-      character(len=CM)   :: errmsg
+      character(len=cm)   :: errmsg
       integer             :: num_fields_inst
       integer             :: num_fields_avg
       integer             :: num_fields_min
@@ -3281,8 +3283,8 @@ contains
       integer                     :: hist_num_min_fields
       integer                     :: hist_num_max_fields
       integer                     :: hist_num_var_fields
-      character(len=CM)           :: errmsg
-      character(len=CM)           :: io_errmsg
+      character(len=cm)           :: errmsg
+      character(len=cm)           :: io_errmsg
       character(len=*), parameter :: subname = 'allocate_field_arrays'
 
       namelist /hist_config_arrays_nl/ hist_num_inst_fields,                  &
@@ -3360,7 +3362,7 @@ contains
 
    subroutine hist_read_namelist_config(filename, config_arr, max_fields)
       use mpi,            only: MPI_CHARACTER, MPI_INTEGER
-      use shr_kind_mod,   only: max_str =>SHR_KIND_CXX, CM => shr_kind_cm
+      use shr_kind_mod,   only: max_str =>shr_kind_cxx, cm => shr_kind_cm
       use shr_nl_mod,     only: shr_nl_find_group_name
       use spmd_utils,     only: masterproc, masterprocid, mpicom
       use cam_abortutils, only: check_allocate, endrun, safe_endrun
@@ -3388,8 +3390,8 @@ contains
       character(len=max_fldlen), allocatable :: hist_max_fields(:)
       character(len=max_fldlen), allocatable :: hist_var_fields(:)
       character(len=max_str)                 :: config_line
-      character(len=CM)                      :: errmsg
-      character(len=CM)                      :: io_errmsg
+      character(len=cm)                      :: errmsg
+      character(len=cm)                      :: io_errmsg
       character(len=*),          parameter   :: subname = 'read_config_file'
 
       ! Variables for reading a namelist entry
