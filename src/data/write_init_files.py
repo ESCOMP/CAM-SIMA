@@ -869,7 +869,7 @@ def get_dimension_info(hvar):
         suff = "; "
     # end if
 
-    if has_constituent_dim:
+    if has_constituent_dim and hvar.has_horizontal_dimension():
         # A special case where any dimensions include number_of_ccpp_constituents,
         # in this case the variable needs to be suffixed by an underscore plus the constituent name
         # and read and reassembled separately into host model constituent indices
@@ -1393,8 +1393,9 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
             # end if
             call_str += "min_difference, min_relative_value, is_first, diff_found)"
         else:
-            # For check field, don't endrun
-            call_str = f"! do nothing - '{var_locname}' can't be checked against a file because {reason}"
+            # For check field, don't endrun; still initialize diff_found for the
+            # shared check after the select-case.
+            call_str = f"diff_found = .false. ! '{var_locname}' can't be checked against a file because {reason}"
         # end if
         # Add string to dictionary:
         call_string_dict[call_string_key] = call_str
