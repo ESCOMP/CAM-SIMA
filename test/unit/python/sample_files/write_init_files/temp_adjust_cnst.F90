@@ -20,8 +20,6 @@ CONTAINS
   SUBROUTINE temp_adjust_run(nbox, lev, temp_layer,    &
     slp, cool_cat, timestep, errmsg, errflg)
 !----------------------------------------------------------------
-   IMPLICIT NONE
-!----------------------------------------------------------------
 
    integer,            intent(in)    :: nbox, lev
    REAL(kind_phys),    intent(inout) :: temp_layer(:, :)

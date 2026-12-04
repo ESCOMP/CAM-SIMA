@@ -60,7 +60,7 @@ subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
    type(runtime_options), intent(in)    :: cam_runtime_opts ! Runtime settings object
    type(dyn_export_t),    intent(inout) :: dyn_out          ! dynamics export
    type(physics_state),   intent(inout) :: phys_state
-   type(physics_tend ),   intent(inout) :: phys_tend
+   type(physics_tend),   intent(inout) :: phys_tend
 
 
    ! LOCAL VARIABLES
@@ -88,7 +88,8 @@ subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
    real (kind=r8),  allocatable :: vort4gw(:,:,:)     ! temp arrays to hold vorticity
 
    integer              :: ncols,ierr
-   integer              :: blk_ind(1), m, m_cnst
+   integer              :: blk_ind(1)
+   integer              :: m, m_cnst
    integer              :: nphys
 
    real(r8), allocatable :: qgll(:,:,:,:)
@@ -609,7 +610,7 @@ subroutine derived_phys_dry(cam_runtime_opts, phys_state, phys_tend)
    ! arguments
    type(runtime_options), intent(in)    :: cam_runtime_opts ! Runtime settings object
    type(physics_state),   intent(inout) :: phys_state
-   type(physics_tend ),   intent(inout) :: phys_tend
+   type(physics_tend),   intent(inout) :: phys_tend
 
    ! local variables
    real(kind_phys) :: factor_array(pcols,nlev)
@@ -649,10 +650,10 @@ subroutine derived_phys_dry(cam_runtime_opts, phys_state, phys_tend)
 
    ! Create qmin array (if not already generated):
    if (.not.allocated(qmin_vals)) then
-     allocate(qmin_vals(size(const_prop_ptr)), stat=errflg)
+     allocate(qmin_vals(size(const_prop_ptr)), stat=errflg, errmsg=errmsg)
      call check_allocate(errflg, subname, &
                          'qmin_vals(size(ccpp_model_const_properties))', &
-                         file=__FILE__, line=__LINE__)
+                         file=__FILE__, line=__LINE__, errmsg=errmsg)
 
 
      ! Set relevant minimum values for each constituent:

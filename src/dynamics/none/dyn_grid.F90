@@ -635,7 +635,7 @@ contains
       if (units(1:6) /= 'degree') then
          call endrun("find_units: Unsupported coordinate units, "//trim(units))
       end if
-      if ( (trim(units) == 'degrees_north')    .or.                           &
+      if ((trim(units) == 'degrees_north')     .or.                           &
            (trim(units) == 'degree_north')     .or.                           &
            (trim(units) == 'degree_N')         .or.                           &
            (trim(units) == 'degrees_N')        .or.                           &

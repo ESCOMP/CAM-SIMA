@@ -149,7 +149,7 @@ CONTAINS
                min_relative_value
             if (any(len_trim(ncdata_check_exclude) > 0)) then
                write(iulog,*) '    Variables excluded from the check by pattern ', &
-                  '(first match wins, ''!'' keeps):'
+                  "(first match wins, '!' keeps):"
                do i = 1, max_check_exclude
                   if (len_trim(ncdata_check_exclude(i)) > 0) then
                      write(iulog,*) '      ', trim(ncdata_check_exclude(i))

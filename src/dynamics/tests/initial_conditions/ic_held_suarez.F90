@@ -68,9 +68,9 @@ CONTAINS
     !Private array of constituent properties (for property interface functions)
     type(ccpp_constituent_prop_ptr_t), pointer :: const_props(:)
 
-    allocate(mask_use(size(latvals)), stat=iret)
+    allocate(mask_use(size(latvals)), stat=iret, errmsg=errmsg)
     call check_allocate(iret, subname, 'mask_use(size(latvals))', &
-                        file=__FILE__, line=__LINE__)
+                        file=__FILE__, line=__LINE__, errmsg=errmsg)
 
     if (present(mask)) then
       if (size(mask_use) /= size(mask)) then
