@@ -9,7 +9,6 @@ module ic_us_standard_atmosphere
 
 implicit none
 private
-save
 
 public :: us_std_atm_set_ic
 
@@ -30,7 +29,7 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
    use cam_abortutils,            only: endrun, check_allocate
    use runtime_obj,               only: wv_stdname
    use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
-   use cam_ccpp_cap,              only: cam_model_const_properties
+   use cam_ccpp_cap,              only: ccpp_model_const_properties
    use cam_constituents,          only: const_get_index, const_qmin
 
    !----------------------------------------------------------------------------
@@ -82,9 +81,9 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
    end if
 
    ncol = size(latvals, 1)
-   allocate(mask_use(ncol), stat=iret)
+   allocate(mask_use(ncol), stat=iret, errmsg=errmsg)
    call check_allocate(iret, subname, 'mask_use(ncol)', &
-                       file=__FILE__, line=__LINE__)
+                       file=__FILE__, line=__LINE__, errmsg=errmsg)
 
    if (present(mask)) then
       if (size(mask_use) /= size(mask)) then
@@ -134,13 +133,13 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
    end if
 
    if (present(T)) then
-      allocate(pmid(nlev), stat=iret)
+      allocate(pmid(nlev), stat=iret, errmsg=errmsg)
       call check_allocate(iret, subname, 'pmid(nlev)', &
-                          file=__FILE__, line=__LINE__)
+                          file=__FILE__, line=__LINE__, errmsg=errmsg)
 
-      allocate(zmid(nlev), stat=iret)
+      allocate(zmid(nlev), stat=iret, errmsg=errmsg)
       call check_allocate(iret, subname, 'zmid(nlev)', &
-                          file=__FILE__, line=__LINE__)
+                          file=__FILE__, line=__LINE__, errmsg=errmsg)
 
       if (present(PHIS_IN)) then
 
@@ -226,7 +225,7 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
       ncnst = size(m_cnst)
 
       !Extract constituent properties from CCPP constituents object:
-      const_props => cam_model_const_properties()
+      const_props => ccpp_model_const_properties()
 
       do m = 1, ncnst
          if (m_cnst(m) == m_cnst_ix_q) then

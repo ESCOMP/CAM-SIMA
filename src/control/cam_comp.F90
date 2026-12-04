@@ -96,8 +96,8 @@ contains
 !      use history_defaults,          only: initialize_iop_history
       use stepon,                    only: stepon_init
       use air_composition,           only: air_composition_init
-      use cam_ccpp_cap,              only: cam_ccpp_initialize_constituents
-      use cam_ccpp_cap,              only: cam_model_const_properties
+      use cam_ccpp_cap,              only: ccpp_initialize_constituents
+      use cam_ccpp_cap,              only: ccpp_model_const_properties
       use physics_grid,              only: columns_on_task
       use vert_coord,                only: pver
       use phys_vars_init_check,      only: mark_as_initialized
@@ -202,11 +202,17 @@ contains
       call model_grid_init()
 
       ! Initialize constituent data
-      call cam_ccpp_initialize_constituents(columns_on_task, pver, errflg, errmsg)
+      call ccpp_initialize_constituents(columns_on_task, pver, errflg, errmsg)
 
       ! Ensure the constituents object is locked and allocated:
       if (errflg /= 0) then
-         call endrun('cam_init: cam_ccpp_initialize_constituents failure: '//trim(errmsg), &
+         call endrun('cam_init: ccpp_initialize_constituents failure: '//trim(errmsg), &
+                     file=__FILE__, line=__LINE__)
+      end if
+
+      ! Ensure the constituents object is locked and allocated:
+      if (errflg /= 0) then
+         call endrun('cam_init: ccpp_initialize_constituents failure: '//trim(errmsg), &
                      file=__FILE__, line=__LINE__)
       end if
 
@@ -249,7 +255,7 @@ contains
       !
       ! Remove this when MUSICA input data are available from CAM-SIMA or
       ! other physics schemes.
-      constituent_properties => cam_model_const_properties()
+      constituent_properties => ccpp_model_const_properties()
       call musica_ccpp_dependencies_init(columns_on_task, pver, &
            constituent_properties, phys_suite_name)
 
@@ -329,8 +335,8 @@ contains
       use orbital_data,              only: orbital_data_advance
       use stepon,                    only: stepon_timestep_init
       use physics_types,             only: dt_avg
-      use cam_ccpp_cap,              only: cam_constituents_array
-      use cam_ccpp_cap,              only: cam_model_const_properties
+      use cam_ccpp_cap,              only: ccpp_constituents_array
+      use cam_ccpp_cap,              only: ccpp_model_const_properties
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
       use ccpp_kinds,                only: kind_phys
       use musica_ccpp_dependencies,  only: set_initial_musica_concentrations
@@ -366,8 +372,8 @@ contains
       !            by CAM-SIMA.
       !----------------------------------------------------------
       if (is_first_timestep) then
-         constituents_array => cam_constituents_array()
-         constituent_properties => cam_model_const_properties()
+         constituents_array => ccpp_constituents_array()
+         constituent_properties => ccpp_model_const_properties()
          call set_initial_musica_concentrations(constituents_array, &
               constituent_properties)
       end if
@@ -618,10 +624,10 @@ contains
       use string_utils,              only: to_lower
       use ccpp_kinds,                only: kind_phys
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
-      use cam_ccpp_cap,              only: cam_ccpp_register_constituents
-      use cam_ccpp_cap,              only: cam_ccpp_number_constituents
-      use cam_ccpp_cap,              only: cam_model_const_properties
-      use cam_ccpp_cap,              only: cam_ccpp_is_scheme_constituent
+      use cam_ccpp_cap,              only: ccpp_register_constituents
+      use cam_ccpp_cap,              only: ccpp_number_constituents
+      use cam_ccpp_cap,              only: ccpp_model_const_properties
+      use cam_ccpp_cap,              only: ccpp_is_scheme_constituent
 
       ! Dummy arguments
       type(runtime_options), intent(in) :: cam_runtime_opts
@@ -641,7 +647,7 @@ contains
 
       ! Check if water vapor is already marked as a constituent by the
       ! physics:
-      call cam_ccpp_is_scheme_constituent(wv_stdname, is_constituent, errflg, errmsg)
+      call ccpp_is_scheme_constituent(wv_stdname, is_constituent, errflg, errmsg)
 
       if (errflg /= 0) then
          call endrun(subname//trim(errmsg), file=__FILE__, line=__LINE__)
@@ -682,7 +688,7 @@ contains
 
       !Combine host and physics constituents into a single
       !constituents object:
-      call cam_ccpp_register_constituents(             &
+      call ccpp_register_constituents(             &
            host_constituents, errcode=errflg, errmsg=errmsg)
 
       if (errflg /= 0) then
@@ -690,7 +696,7 @@ contains
       end if
 
       !Determine total number of advected constituents:
-      call cam_ccpp_number_constituents(num_advect, advected=.true.,                    &
+      call ccpp_number_constituents(num_advect, advected=.true.,                    &
            errcode=errflg, errmsg=errmsg)
 
       if (errflg /= 0) then
@@ -698,7 +704,7 @@ contains
       end if
 
       ! Grab a pointer to the constituent array
-      const_props => cam_model_const_properties()
+      const_props => ccpp_model_const_properties()
 
       ! Initialize the constituents module
       call cam_constituents_init(const_props, num_advect)
@@ -743,7 +749,7 @@ contains
       ! objects) and before history_init_files (registers history fields).
       use radiative_aerosol,     only: rad_aer_init
       use aerosol_instances_mod, only: aerosol_instances_init, aerosol_instances_init_states
-      use cam_ccpp_cap,          only: cam_constituents_array
+      use cam_ccpp_cap,          only: ccpp_constituents_array
       use ccpp_kinds,            only: kind_phys
       use phys_vars_init_check, only: mark_as_initialized
 
@@ -756,7 +762,7 @@ contains
       call aerosol_instances_init()
 
       ! Wire constituents pointer into aerosol state objects
-      constituents => cam_constituents_array()
+      constituents => ccpp_constituents_array()
       call aerosol_instances_init_states(constituents)
 
       ! Mark module vars part of radiative_aerosol_definitions as initialized.

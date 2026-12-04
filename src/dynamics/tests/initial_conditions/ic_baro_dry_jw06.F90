@@ -54,7 +54,7 @@ contains
     use dyn_tests_utils,           only: vc_moist_pressure, vc_dry_pressure, vc_height
     use runtime_obj,               only: wv_stdname
     use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
-    use cam_ccpp_cap,              only: cam_model_const_properties
+    use cam_ccpp_cap,              only: ccpp_model_const_properties
     use ccpp_kinds,                only: kind_phys
     use cam_constituents,          only: const_get_index, const_qmin
 
@@ -108,9 +108,9 @@ contains
     a_omega                = rearth*omega
     exponent               = rair*gamma/gravit
 
-    allocate(mask_use(size(latvals)), stat=iret)
+    allocate(mask_use(size(latvals)), stat=iret, errmsg=errmsg)
     call check_allocate(iret, subname, 'mask_use(size(latvals))', &
-                        file=__FILE__, line=__LINE__)
+                        file=__FILE__, line=__LINE__, errmsg=errmsg)
 
     if (present(mask)) then
       if (size(mask_use) /= size(mask)) then
@@ -199,9 +199,9 @@ contains
                ! background wind
                u_wind(:) = (cos(phi_vertical))**1.5_r8 * 4._r8 * u0 * (sin(latvals(:)))**2 * (cos(latvals(:)))**2
                ! great circle distance without radius 'a'
-               r(:)      = acos( sin(perturb_lat)*sin(latvals(:)) + cos(perturb_lat)*cos(latvals(:))*cos(lonvals(:)-perturb_lon))
+               r(:)      = acos(sin(perturb_lat)*sin(latvals(:)) + cos(perturb_lat)*cos(latvals(:))*cos(lonvals(:)-perturb_lon))
                !  background + perturbation wind
-               U(:,k)    = perturbation_amplitude*exp(- (r(:)*radius)**2 ) + u_wind(:)
+               U(:,k)    = perturbation_amplitude*exp(- (r(:)*radius)**2) + u_wind(:)
              end where
         end do
         if(masterproc.and. verbose_use) then
@@ -222,11 +222,11 @@ contains
        do k = 1, nlev
          eta = hyam(k) + hybm(k)
             ! background temperature
-            if (eta .ge. eta_tropo) then
+            if (eta >= eta_tropo) then
               tmp = T0*eta**exponent
             else
               tmp = T0*eta**exponent + delta_T*(eta_tropo-eta)**5
-            endif
+            end if
             factor       = eta*pi*u0/rair
             phi_vertical = (eta - eta0) * 0.5_r8*pi
            where(mask_use)
@@ -234,10 +234,10 @@ contains
             T(:,k)       = factor * 1.5_r8 * sin(phi_vertical) * (cos(phi_vertical))**0.5_r8 *                &
                          ((-2._r8*(sin(latvals(:)))**6 * ((cos(latvals(:)))**2 + 1._r8/3._r8) + 10._r8/63._r8)*              &
                          u0 * (cos(phi_vertical))**1.5_r8  + &
-                         (8._r8/5._r8*(cos(latvals(:)))**3 * ((sin(latvals(:)))**2 + 2._r8/3._r8) - pi/4._r8)*a_omega*0.5_r8 ) + &
+                         (8._r8/5._r8*(cos(latvals(:)))**3 * ((sin(latvals(:)))**2 + 2._r8/3._r8) - pi/4._r8)*a_omega*0.5_r8) + &
                          tmp
            end where
-       enddo
+       end do
         if(masterproc.and. verbose_use) then
           write(iulog,*) '          T initialized by "',subname,'"'
         end if
@@ -265,7 +265,7 @@ contains
       ncnst = size(m_cnst)
 
       !Extract constituent properties from CCPP constituents object:
-      const_props => cam_model_const_properties()
+      const_props => ccpp_model_const_properties()
 
       if ((vcoord == vc_moist_pressure) .or. (vcoord == vc_dry_pressure)) then
         do m = 1, ncnst

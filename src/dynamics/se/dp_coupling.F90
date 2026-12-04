@@ -30,7 +30,7 @@ subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
    use gravity_waves_sources,     only: gws_src_fnct, gws_src_vort
    use hycoef,                    only: hyai, ps0
    use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
-   use cam_ccpp_cap,              only: cam_constituents_array
+   use cam_ccpp_cap,              only: ccpp_constituents_array
    use cam_constituents,          only: const_name, num_advected
    use spmd_dyn,                  only: local_dp_map
    use spmd_utils,                only: iam
@@ -60,7 +60,7 @@ subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
    type(runtime_options), intent(in)    :: cam_runtime_opts ! Runtime settings object
    type(dyn_export_t),    intent(inout) :: dyn_out          ! dynamics export
    type(physics_state),   intent(inout) :: phys_state
-   type(physics_tend ),   intent(inout) :: phys_tend
+   type(physics_tend),   intent(inout) :: phys_tend
 
 
    ! LOCAL VARIABLES
@@ -88,7 +88,8 @@ subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
    real (kind=r8),  allocatable :: vort4gw(:,:,:)     ! temp arrays to hold vorticity
 
    integer              :: ncols,ierr
-   integer              :: blk_ind(1), m, m_cnst
+   integer              :: blk_ind(1)
+   integer              :: m, m_cnst
    integer              :: nphys
 
    real(r8), allocatable :: qgll(:,:,:,:)
@@ -119,7 +120,7 @@ subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
      nphys = np
    end if
 
-   const_data_ptr => cam_constituents_array()
+   const_data_ptr => ccpp_constituents_array()
 
    ! Allocate temporary arrays to hold data for physics decomposition
    allocate(ps_tmp(nphys_pts,nelemd), stat=ierr, errmsg=errmsg)
@@ -307,7 +308,7 @@ subroutine p_d_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_in, tl_f, t
 
    ! Convert the physics output state into the dynamics input state.
    use shr_kind_mod,     only: shr_kind_cl
-   use cam_ccpp_cap,     only: cam_constituents_array
+   use cam_ccpp_cap,     only: ccpp_constituents_array
    use cam_constituents, only: num_advected
    use cam_constituents, only: const_is_wet
    use spmd_dyn,         only: local_dp_map
@@ -397,7 +398,7 @@ subroutine p_d_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_in, tl_f, t
    dq_tmp = 0.0_r8
 
    !Grab pointer to constituent array
-   const_data_ptr => cam_constituents_array()
+   const_data_ptr => ccpp_constituents_array()
 
    !Convert wet mixing ratios to dry, which for CAM
    !configurations is only the water species:
@@ -576,8 +577,8 @@ subroutine derived_phys_dry(cam_runtime_opts, phys_state, phys_tend)
    ! Finally compute energy and water column integrals of the physics input state.
 
    use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
-   use cam_ccpp_cap,      only: cam_constituents_array
-   use cam_ccpp_cap,      only: cam_model_const_properties
+   use cam_ccpp_cap,      only: ccpp_constituents_array
+   use cam_ccpp_cap,      only: ccpp_model_const_properties
    use cam_constituents,  only: num_advected, num_constituents
    use cam_constituents,  only: const_is_wet
    use cam_constituents,  only: const_get_index
@@ -609,7 +610,7 @@ subroutine derived_phys_dry(cam_runtime_opts, phys_state, phys_tend)
    ! arguments
    type(runtime_options), intent(in)    :: cam_runtime_opts ! Runtime settings object
    type(physics_state),   intent(inout) :: phys_state
-   type(physics_tend ),   intent(inout) :: phys_tend
+   type(physics_tend),   intent(inout) :: phys_tend
 
    ! local variables
    real(kind_phys) :: factor_array(pcols,nlev)
@@ -644,15 +645,15 @@ subroutine derived_phys_dry(cam_runtime_opts, phys_state, phys_tend)
    call const_get_index(wv_stdname, ix_q)
 
    ! Grab pointer to constituent and properties arrays
-   const_data_ptr => cam_constituents_array()
-   const_prop_ptr => cam_model_const_properties()
+   const_data_ptr => ccpp_constituents_array()
+   const_prop_ptr => ccpp_model_const_properties()
 
    ! Create qmin array (if not already generated):
    if (.not.allocated(qmin_vals)) then
-     allocate(qmin_vals(size(const_prop_ptr)), stat=errflg)
+     allocate(qmin_vals(size(const_prop_ptr)), stat=errflg, errmsg=errmsg)
      call check_allocate(errflg, subname, &
-                         'qmin_vals(size(cam_model_const_properties))', &
-                         file=__FILE__, line=__LINE__)
+                         'qmin_vals(size(ccpp_model_const_properties))', &
+                         file=__FILE__, line=__LINE__, errmsg=errmsg)
 
 
      ! Set relevant minimum values for each constituent:

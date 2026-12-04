@@ -51,7 +51,7 @@ end subroutine init_nelem_tot
 
 subroutine init_restart_dynamics(file, dyn_out)
    use hycoef,           only: init_restart_hycoef
-   use cam_ccpp_cap,              only: cam_model_const_properties
+   use cam_ccpp_cap,              only: ccpp_model_const_properties
    use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
    use pio, only: file_desc_t, pio_global, pio_unlimited, pio_double, pio_seterrorhandling
    use pio, only: pio_bcast_error, pio_def_dim, pio_def_var, pio_put_att
@@ -117,7 +117,7 @@ subroutine init_restart_dynamics(file, dyn_out)
    ierr = pio_def_var(File, 'V', pio_double, [ncol_dimid, nlev_dimid, time_dimid], Vdesc)
    ierr = pio_def_var(File, 'T', pio_double, [ncol_dimid, nlev_dimid, time_dimid], Tdesc)
 
-   const_props => cam_model_const_properties()
+   const_props => ccpp_model_const_properties()
    num_advected_const = size(advected_constituent_index)
    allocate(qdesc_dp(num_advected_const), stat=ierr, errmsg=errmsg)
    call check_allocate(ierr, subname, 'qdesc_dp', &
