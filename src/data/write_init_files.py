@@ -830,15 +830,16 @@ def write_use_statements(outfile, use_stmts, indent):
 ######
 
 def get_dimension_info(hvar):
-    """Retrieve dimension information from <hvar>.
-       Return the following values:
-       - The local variable name of the vertical dimension ('lev', 'ilev', or None)
-       - True if <hvar> has a supported dimension layout for file I/O
-       - Reason string explaining why dimensions are unsupported (or '')
-       - Flag if <hvar> has a number_of_ccpp_constituents dimension (read/checked
-            from per-constituent <base_name>_<constituent> variables)
-       - Flag if <hvar> is (horizontal, extra) with a non-vertical,
-            non-constituent extra dimension (read from <base_name><N> slices)
+    """
+    Retrieve dimension information from <hvar>.
+    Return the following values:
+    - Local name of the vertical dimension ('lev', 'ilev', or None)
+    - True if <hvar> has supported dimensions for file I/O
+    - Reason string if dimensions are unsupported (empty string otherwise)
+    - True if <hvar> has a constituent dimension (read per constituent as
+      <base_name>_<constituent>)
+    - True if <hvar> is 2-D (horizontal, extra) without a vertical or
+      constituent dimension (read from numbered <base_name><N> variables)
     """
     vdim_name = None
     legal_dims = False
@@ -847,16 +848,15 @@ def get_dimension_info(hvar):
     dims = hvar.get_dimensions()
     levnm = hvar.has_vertical_dimension()
     has_constituent_dim = any('number_of_ccpp_constituents' in dim for dim in dims)
-    # 2-D (horizontal, extra) variables whose second dimension is neither
-    # vertical nor constituent (e.g., dust_size_bin_dimension); read from
-    # numbered <base_name><N> file variables:
+    # Check for 2-D (horizontal, extra) variables like dust_size_bin_dimension
+    # that are read from numbered <base_name><N> variables in the file:
     has_indexed_dim = ((len(dims) == 2) and (not levnm) and
                        (not has_constituent_dim) and
                        is_horizontal_dimension(dims[0]))
 
-    # Supported shapes require a leading horizontal dimension; up to 3 variable
-    # dimensions (horizontal, vertical[, extra]) plus the constituent- and
-    # indexed-dimension cases handled below.
+    # Variables must start with a horizontal dimension.
+    # Standard variables allow up to 3 dimensions: (horizontal, vertical, [extra]).
+    # Constituent and indexed 2-D variables are handled as special cases below.
     # XXgoldyXX: If we ever need to read scalars, it would have to be
     #            done using global attributes, not 'infld'.
     ldims = len(dims)
