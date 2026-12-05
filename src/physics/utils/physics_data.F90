@@ -1030,8 +1030,8 @@ contains
       ! Check if we should fail due to missing variables
       if (any_missing) then
          if (error_on_not_found_local) then
-            call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
-                        '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+            call endrun(subname//'Required index-dimensioned variables not found: ' // trim(missing_vars) // &
+                        '. Make sure the <ic_file_input_names> in the registry hold the numbered-variable prefix.')
          end if
       else
          call mark_as_read_from_file(std_name)
