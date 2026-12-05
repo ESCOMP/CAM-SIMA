@@ -850,7 +850,9 @@
               allocatable="allocatable">
       <dimensions>horizontal_dimension dust_size_bin_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
-      <ic_file_input_names>dstflx cam_in_dstflx</ic_file_input_names>
+      <!-- these names are prefixes, the bin index is appended by physics_data::read_indexed_dimensioned_field
+           to form cam_in_dstflx_bin1..4 -->
+      <ic_file_input_names>dstflx_bin cam_in_dstflx_bin</ic_file_input_names>
     </variable>
 
     <variable local_name="fco2_lnd"
@@ -1129,7 +1131,7 @@
               allocatable="allocatable">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
-      <ic_file_input_names>bcphiwet cam_out_bcphidwet</ic_file_input_names>
+      <ic_file_input_names>bcphiwet cam_out_bcphiwet</ic_file_input_names>
     </variable>
     <variable local_name="bcphodry"
               standard_name="dry_deposition_flux_of_hydrophobic_black_carbon_at_surface_to_coupler"
@@ -2128,7 +2130,6 @@
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_NPCCN</ic_file_input_names>
     </variable>
-    <!-- the below dust size bin dimensions are problematic: -->
     <variable local_name="nacon"
               standard_name="dust_number_concentration_by_size_bin_for_contact_freezing"
               units="m-3" type="real" kind="kind_phys"
