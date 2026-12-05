@@ -619,12 +619,14 @@ contains
       end do const_read_loop
 
       ! Check if we should fail due to missing variables
-      if (any_missing .and. error_on_not_found_local) then
-         call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
-                     '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+      if (any_missing) then
+         if (error_on_not_found_local) then
+            call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
+                        '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+         end if
+      else
+         call mark_as_read_from_file(std_name)
       end if
-
-      call mark_as_read_from_file(std_name)
 
       ! Clean up
       deallocate(constituent_short_names)
@@ -885,12 +887,15 @@ contains
          end if
       end do const_read_loop
 
-      if (any_missing .and. error_on_not_found_local) then
-         call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
-                     '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+      ! Check if we should fail due to missing variables
+      if (any_missing) then
+         if (error_on_not_found_local) then
+            call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
+                        '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+         end if
+      else
+         call mark_as_read_from_file(std_name)
       end if
-
-      call mark_as_read_from_file(std_name)
 
       deallocate(constituent_short_names)
       deallocate(buffer)
@@ -1022,12 +1027,15 @@ contains
          end if
       end do slice_read_loop
 
-      if (any_missing .and. error_on_not_found_local) then
-         call endrun(subname//'Required indexed-dimensioned variables not found: ' // trim(missing_vars) // &
-                     '. Make sure the <ic_file_input_names> in the registry hold the numbered-variable prefix.')
+      ! Check if we should fail due to missing variables
+      if (any_missing) then
+         if (error_on_not_found_local) then
+            call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
+                        '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+         end if
+      else
+         call mark_as_read_from_file(std_name)
       end if
-
-      call mark_as_read_from_file(std_name)
 
       deallocate(buffer)
 
