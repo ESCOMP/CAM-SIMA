@@ -720,7 +720,7 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
        ! if not running with CSLAM then the condensate-loading water tracers are not necessarily
        ! indexed contiguously (are indexed as in physics)
        !
-       if (m < thermodynamic_active_species_num) then
+       if (m <= thermodynamic_active_species_num) then
          thermodynamic_active_species_idx_dycore(m) = thermodynamic_active_species_idx(m)
          kord_tr(thermodynamic_active_species_idx_dycore(m)) = vert_remap_uvTq_alg
        end if
