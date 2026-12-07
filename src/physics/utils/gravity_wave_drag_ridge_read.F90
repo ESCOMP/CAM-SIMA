@@ -131,9 +131,9 @@ contains
     use phys_vars_init_check, only: mark_as_initialized
 
     ! Local variables
+    ! the fh_topo handle is borrowed from cam_initfiles:
     type(file_desc_t), pointer    :: fh_topo
-    ! fh_rdggm is a locally-owned file handle (unlike fh_topo, which is
-    ! borrowed from cam_initfiles), so it is not a pointer.
+    ! the ridge gamma is owned by this subroutine:
     type(file_desc_t)             :: fh_rdggm
     integer                       :: errflg
     character(len=512)            :: errmsg

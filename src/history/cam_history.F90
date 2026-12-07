@@ -605,8 +605,7 @@ contains
          num_levels = 1
       end if
 
-      ! cam_grid_get_array_bounds only fills mapped dimensions; default the
-      ! rest to a degenerate extent of 1 so no undefined values are stored.
+      ! Default unmapped dimensions to 1:1 before querying grid bounds.
       dimbounds(:,1) = 1
       dimbounds(:,2) = 1
       call cam_grid_get_array_bounds(grid_decomp, dimbounds)

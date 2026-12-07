@@ -3279,8 +3279,6 @@ contains
                src_out(i) = j
             end if
          end do
-      end do
-      do i = 1, num_coords
          if (src_out(i) == 0) then
             call endrun(subname//': source dimension, '//trim(coord_dimnames(i))// &
                  ', not found among field dimensions')
