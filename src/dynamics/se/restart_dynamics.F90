@@ -59,7 +59,7 @@ subroutine init_restart_dynamics(file, dyn_out)
    use dyn_comp, only: dyn_export_t, write_restart_unstruct, advected_constituent_index
    use cam_grid_support, only: cam_grid_header_info_t, cam_grid_id
    use cam_grid_support, only: cam_grid_write_attr
-   use dimensions_mod,   only: np, npsq, ne, use_cslam
+   use dimensions_mod,   only: np, npsq, ne, use_cslam, qsize
    use cam_abortutils,   only: check_allocate
    ! Define dimensions, variables, attributes for restart file.
 
@@ -120,12 +120,12 @@ subroutine init_restart_dynamics(file, dyn_out)
 
    const_props => cam_model_const_properties()
    num_advected_const = size(advected_constituent_index)
-   allocate(qdesc_dp(num_advected_const), stat=ierr, errmsg=errmsg)
+   allocate(qdesc_dp(qsize), stat=ierr, errmsg=errmsg)
    call check_allocate(ierr, subname, 'qdesc_dp', &
                            file=__FILE__, line=__LINE__, errmsg=errmsg)
-   do m_index = 1, num_advected_const
+   do m_index = 1, qsize
       ! Grab constituent diagnostic name:
-      call const_props(advected_constituent_index(m_index))%diagnostic_name(const_diag_name)
+      call const_props(gll_const_index(m_index))%diagnostic_name(const_diag_name)
       ierr = pio_def_var(File,'dp'//trim(const_diag_name), pio_double, &
                          [ncol_dimid, nlev_dimid, time_dimid], Qdesc_dp(m_index))
    end do
@@ -170,7 +170,7 @@ subroutine write_restart_dynamics(File, dyn_out)
    use hycoef,                    only: write_restart_hycoef
    use se_dyn_time_mod,           only: TimeLevel_Qdp
    use parallel_mod,              only: par
-   use dimensions_mod,            only: nc, np, npsq, ne, nelemd, use_cslam, nlev
+   use dimensions_mod,            only: nc, np, npsq, ne, nelemd, use_cslam, nlev, qsize
    use cam_pio_utils,             only: pio_subsystem
    use thread_mod,                only: horz_num_threads
    use spmd_utils,                only: iam
@@ -362,7 +362,7 @@ subroutine write_elem()
    call pio_setframe(File, Tdesc, t_idx)
    call pio_write_darray(File, Tdesc, iodesc3d, var3d, ierr)
 
-   do m_index = 1, size(advected_constituent_index)
+   do m_index = 1, qsize
       !$omp parallel do num_threads(horz_num_threads) private(ie, k, j, i)
       do ie = 1, nelemd
          do k = 1, nlev
@@ -481,7 +481,7 @@ subroutine write_unstruct()
    call pio_setframe(File, Tdesc, t_idx)
    call pio_write_darray(File, Tdesc, iodesc, var3d, ierr)
 
-   do m_index = 1, size(advected_constituent_index)
+   do m_index = 1, qsize
       !$omp parallel do num_threads(horz_num_threads) private(ie, k, j, i)
       do ie = 1, nelemd
          do k = 1, nlev
@@ -525,7 +525,7 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
    use parallel_mod,     only: par
    use spmd_utils,       only: iam, masterproc
    use cam_logfile,      only: iulog
-   use dimensions_mod,   only: np, npsq, ne, nc, nelemd, use_cslam, nlev, ntrac
+   use dimensions_mod,   only: np, npsq, ne, nc, nelemd, use_cslam, nlev, ntrac, qsize
    use cam_pio_utils,    only: pio_subsystem, cam_pio_handle_error
    use ref_pres,         only: ptop_ref
    use hycoef,           only: hybi, hyai, ps0
@@ -630,11 +630,11 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
 
    const_props => cam_model_const_properties()
    num_advected_const = size(advected_constituent_index)
-   allocate(qdesc_dp(num_advected_const), stat=ierr, errmsg=errmsg)
+   allocate(qdesc_dp(qsize), stat=ierr, errmsg=errmsg)
    call check_allocate(ierr, subname, 'qdesc_dp', &
                            file=__FILE__, line=__LINE__, errmsg=errmsg)
-   do m = 1, num_advected_const
-      call const_props(advected_constituent_index(m))%diagnostic_name(const_diag_name)
+   do m = 1, qsize
+      call const_props(gll_const_index(m))%diagnostic_name(const_diag_name)
       ierr = PIO_Inq_varid(restart_file, "dp"//trim(const_diag_name), Qdesc_dp(m))
       call cam_pio_handle_error(ierr, subname//': cannot find dp'//trim(const_diag_name))
    end do
@@ -858,8 +858,8 @@ subroutine read_elem()
       end do
    end do
 
-   do m = 1, num_advected_const
-      call const_props(advected_constituent_index(m))%diagnostic_name(const_diag_name)
+   do m = 1, qsize
+      call const_props(gll_const_index(m))%diagnostic_name(const_diag_name)
       call pio_setframe(restart_file, qdesc_dp(m), t_idx)
       call pio_read_darray(restart_file, qdesc_dp(m), iodesc3d, var3d, ierr)
       call cam_pio_handle_error(ierr, sub//': reading dp'//trim(const_diag_name))
@@ -998,8 +998,8 @@ subroutine read_unstruct()
    end do
 
    ! Advected constituent masses (names must match init_restart_dynamics)
-   do m = 1, num_advected_const
-      call const_props(advected_constituent_index(m))%diagnostic_name(const_diag_name)
+   do m = 1, qsize
+      call const_props(gll_const_index(m))%diagnostic_name(const_diag_name)
       call read_3d('dp'//trim(const_diag_name), dbuf3, unique_mask)
       do ie = 1, nelemd
          ii = 1
@@ -1017,7 +1017,7 @@ subroutine read_unstruct()
 
    ! Boundary exchange to fill the duplicate (non-unique) element points
    if (iam < par%nprocs) then
-      call initEdgeBuffer(par, edge, elem, (3+num_advected_const)*nlev + 1)
+      call initEdgeBuffer(par, edge, elem, (3+qsize)*nlev + 1)
    end if
    do ie = 1, nelemd
       kptr = 0
@@ -1027,8 +1027,8 @@ subroutine read_unstruct()
       kptr = kptr + (2 * nlev)
       call edgeVpack(edge, elem(ie)%state%T(:,:,:,tl), nlev, kptr, ie)
       kptr = kptr + nlev
-      call edgeVpack(edge, elem(ie)%state%Qdp(:,:,:,1:num_advected_const,tlQdp), &
-                     nlev*num_advected_const, kptr, ie)
+      call edgeVpack(edge, elem(ie)%state%Qdp(:,:,:,1:qsize,tlQdp), &
+                     nlev*qsize, kptr, ie)
    end do
    if (iam < par%nprocs) then
       call bndry_exchange(par, edge, location='read_restart_dynamics::read_unstruct')
@@ -1041,8 +1041,8 @@ subroutine read_unstruct()
       kptr = kptr + (2 * nlev)
       call edgeVunpack(edge, elem(ie)%state%T(:,:,:,tl), nlev, kptr, ie)
       kptr = kptr + nlev
-      call edgeVunpack(edge, elem(ie)%state%Qdp(:,:,:,1:num_advected_const,tlQdp), &
-                       nlev*num_advected_const, kptr, ie)
+      call edgeVunpack(edge, elem(ie)%state%Qdp(:,:,:,1:qsize,tlQdp), &
+                       nlev*qsize, kptr, ie)
    end do
 
    if (iam < par%nprocs) then
@@ -1190,6 +1190,29 @@ function get_restart_decomp_fvm(elem, lev) result(ldof)
    end do
 
 end function get_restart_decomp_fvm
+
+!=========================================================================================
+
+integer function gll_const_index(m)
+   ! Return the constituent-properties index of the constituent held in
+   ! GLL tracer slot m.
+   ! With CSLAM, the GLL tracers are only the thermodynamically active
+   ! species (qsize = thermodynamic_active_species_num)
+   ! Without CSLAM, they are all of the advected constituents (qsize = num_advected).
+
+   use dimensions_mod,  only: use_cslam
+   use air_composition, only: thermodynamic_active_species_idx
+   use dyn_comp,        only: advected_constituent_index
+
+   integer, intent(in) :: m
+
+   if (use_cslam) then
+      gll_const_index = thermodynamic_active_species_idx(m)
+   else
+      gll_const_index = advected_constituent_index(m)
+   end if
+
+end function gll_const_index
 
 !=========================================================================================
 
