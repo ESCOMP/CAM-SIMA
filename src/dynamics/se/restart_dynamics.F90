@@ -1193,7 +1193,7 @@ end function get_restart_decomp_fvm
 
 !=========================================================================================
 
-integer function gll_const_index(m)
+integer function gll_const_index(m) result(const_idx)
    ! Return the constituent-properties index of the constituent held in
    ! GLL tracer slot m.
    ! With CSLAM, the GLL tracers are only the thermodynamically active
@@ -1207,9 +1207,9 @@ integer function gll_const_index(m)
    integer, intent(in) :: m
 
    if (use_cslam) then
-      gll_const_index = thermodynamic_active_species_idx(m)
+      const_idx = thermodynamic_active_species_idx(m)
    else
-      gll_const_index = advected_constituent_index(m)
+      const_idx = advected_constituent_index(m)
    end if
 
 end function gll_const_index
