@@ -8,7 +8,9 @@ module physics_data
    public :: find_input_name_idx
    public :: read_field
    public :: read_constituent_dimensioned_field
+   public :: read_indexed_dimensioned_field
    public :: check_field
+   public :: check_constituent_dimensioned_field
    public :: flush_check_field_verbose
    public :: set_check_field_exclusions
 
@@ -31,8 +33,14 @@ module physics_data
    end interface check_field
 
    interface read_constituent_dimensioned_field
-      module procedure read_constituent_dimensioned_field_2d
+      module procedure read_constituent_dimensioned_field_2d  ! (ncol, pcnst)
+      module procedure read_constituent_dimensioned_field_3d  ! (ncol, nlev, pcnst)
    end interface read_constituent_dimensioned_field
+
+   interface check_constituent_dimensioned_field
+      module procedure check_constituent_dimensioned_field_2d  ! (ncol, pcnst)
+      module procedure check_constituent_dimensioned_field_3d  ! (ncol, nlev, pcnst)
+   end interface check_constituent_dimensioned_field
 
    ! Module-level storage for verbose check_field entries.
    ! These are accumulated during check_field calls and flushed
@@ -466,16 +474,14 @@ contains
       use ccpp_kinds,           only: kind_phys
       use shr_assert_mod,       only: shr_assert_in_domain
       use shr_sys_mod,          only: shr_sys_flush
+      use shr_kind_mod,         only: cm => shr_kind_cm, cl => shr_kind_cl, cx => shr_kind_cx
       use pio,                  only: file_desc_t, var_desc_t
       use spmd_utils,           only: masterproc
-      use cam_pio_utils,        only: cam_pio_find_var
       use cam_abortutils,       only: endrun, check_allocate
       use cam_logfile,          only: iulog
       use cam_field_read,       only: cam_read_field
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
       use phys_vars_init_check, only: mark_as_read_from_file
-      use phys_vars_init_check, only: phys_var_stdnames, input_var_names, phys_var_num
-      use string_utils,         only: to_lower
 
       ! Dummy arguments
       type(ccpp_constituent_prop_ptr_t),     intent(in)    :: const_props(:)      ! Constituent properties
@@ -488,10 +494,10 @@ contains
 
       ! Local variables
       logical                          :: var_found
-      character(len=128)               :: constituent_name
-      character(len=256)               :: file_var_name
-      character(len=256)               :: found_name
-      character(len=512)               :: missing_vars
+      character(len=cm)                :: constituent_name
+      character(len=cl)                :: file_var_name
+      character(len=cl)                :: found_name
+      character(len=cx)                :: missing_vars
       type(var_desc_t)                 :: vardesc
       real(kind_phys), allocatable     :: buffer(:)
       integer                          :: const_idx, base_idx
@@ -499,13 +505,8 @@ contains
       logical                          :: error_on_not_found_local
       logical                          :: any_missing
 
-      ! For construction of constituent short name mapping
-      character(len=128), allocatable  :: constituent_short_names(:)
-      character(len=128)               :: constituent_std_name
-      integer                          :: n
-      integer                          :: const_input_idx
-
-      character(len=256)               :: errmsg
+      character(len=cm), allocatable   :: constituent_short_names(:)
+      character(len=cl)                :: errmsg
 
       character(len=*), parameter      :: subname = 'read_constituent_dimensioned_field: '
 
@@ -521,41 +522,11 @@ contains
 
       ! Allocate temporary buffer
       allocate(buffer(size(field_array, 1)), stat=ierr, errmsg=errmsg)
-      call check_allocate(ierr, subname, 'buffer', errmsg=errmsg)
+      call check_allocate(ierr, subname, 'buffer', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
 
-      !REMOVECAM:
-      ! Because the constituent properties pointer contains standard names, and not input constituent names
-      ! (e.g., Q, CLDLIQ, ...) which are used in the input file names,
-      ! we have to construct a mapping of the standard names to the short input IC file names
-      ! When CAM is retired and only standard names are used for constituents, this mapping can be removed.
-      allocate(constituent_short_names(size(const_props)), stat=ierr, errmsg=errmsg)
-      call check_allocate(ierr, subname, 'constituent_short_names', errmsg=errmsg)
-
-      const_shortmap_loop: do const_idx = 1, size(const_props)
-         ! Get constituent standard name.
-         call const_props(const_idx)%standard_name(constituent_std_name)
-
-         ! Check if constituent standard name is in the registry to look up its IC name
-         ! n.b. this assumes that the first IC name specified in the registry for this constituent
-         ! is the short name
-         const_input_idx = -1
-         phys_inputvar_loop: do n = 1, phys_var_num
-            ! case-insensitive: see find_input_name_idx
-            if (to_lower(trim(phys_var_stdnames(n))) == to_lower(trim(constituent_std_name))) then
-               const_input_idx = n
-               exit phys_inputvar_loop
-            end if
-         end do phys_inputvar_loop
-
-         if (const_input_idx > 0) then
-            ! Use the first entry from the input_var_names -- assumed to be short name.
-            constituent_short_names(const_idx) = trim(input_var_names(1, const_input_idx))
-         else
-            ! Use the standard name itself if not found in registry.
-            constituent_short_names(const_idx) = trim(constituent_std_name)
-         end if
-      end do const_shortmap_loop
-      !END REMOVECAM
+      ! Map constituents to the short names used in file variable names.
+      call get_constituent_short_names(const_props, constituent_short_names)
 
       ! Loop through all possible base names to find correct base name.
       ! Note this assumes that the same base name is used for all constituents.
@@ -566,14 +537,10 @@ contains
             ! Get constituent short name
             constituent_name = constituent_short_names(const_idx)
 
-            ! Try to find variable in file: <base_var_name>_<constituent_name>,
-            ! trying case variants of the constituent name (see
-            ! constituent_dim_file_var_names).
-            var_found = .false.
-            call cam_pio_find_var(file,                                         &
-                 constituent_dim_file_var_names(base_var_names(base_idx),       &
-                                                constituent_name),              &
-                 found_name, vardesc, var_found)
+            ! Try to find variable in file: <base_var_name>_<constituent_name>
+            ! (see find_constituent_dim_var for the name variants tried).
+            call find_constituent_dim_var(file, base_var_names(base_idx),       &
+                 constituent_name, found_name, vardesc, var_found)
 
             if(var_found) then
                exit base_idx_loop
@@ -603,25 +570,9 @@ contains
          ! Create file variable name (used for reporting): <base_var_name>_<constituent_name>
          file_var_name = trim(base_var_names(base_idx)) // '_' // trim(constituent_name)
 
-         ! Try to find variable in file, trying case variants of the
-         ! constituent name (see constituent_dim_file_var_names).
-         var_found = .false.
-         call cam_pio_find_var(file,                                            &
-              constituent_dim_file_var_names(base_var_names(base_idx),          &
-                                             constituent_name),                 &
-              found_name, vardesc, var_found)
-
-         ! Some constituents whose names are not specified in the registry
-         ! will have cnst_ prepended to them (e.g., cnst_dst_a1); also try reading
-         ! from file by removing this prefix:
-         if (.not. var_found) then
-            if (constituent_name(1:5) == 'cnst_') then
-               call cam_pio_find_var(file,                                      &
-                    constituent_dim_file_var_names(base_var_names(base_idx),    &
-                                                   constituent_name(6:)),       &
-                    found_name, vardesc, var_found)
-            end if
-         end if
+         ! Try to find variable in file (see find_constituent_dim_var for the name variants tried).
+         call find_constituent_dim_var(file, base_var_names(base_idx),          &
+              constituent_name, found_name, vardesc, var_found)
 
          if (var_found) then
             ! Read the variable
@@ -632,23 +583,20 @@ contains
 
             call cam_read_field(found_name, file, buffer, var_found, timelevel=timestep)
 
-            if (var_found) then
-               ! Copy to correct constituent index in field array
-               field_array(:, const_idx) = buffer(:)
-
-               ! Check for NaN values
-               call shr_assert_in_domain(field_array(:, const_idx), is_nan=.false., &
-                    varname=trim(found_name), &
-                    msg=subname//'NaN found in '//trim(found_name))
-            else
-               ! Failed to read even though variable was found
-               any_missing = .true.
-               if (len_trim(missing_vars) > 0) then
-                  missing_vars = trim(missing_vars) // ', ' // trim(file_var_name)
-               else
-                  missing_vars = trim(file_var_name)
-               end if
+            ! cam_read_field only reports a variable as not read when it is absent from the file,
+            ! which cannot happen for a name that has just been located on the file.
+            if (.not. var_found) then
+               call endrun(subname//'Unable to read the found variable "'//trim(found_name)// &
+                    '" from file. Please check that the file is not corrupted or damaged.')
             end if
+
+            ! Copy to correct constituent index in field array
+            field_array(:, const_idx) = buffer(:)
+
+            ! Check for NaN values
+            call shr_assert_in_domain(field_array(:, const_idx), is_nan=.false., &
+                 varname=trim(found_name), &
+                 msg=subname//'NaN found in '//trim(found_name))
          else
             ! Variable not found in file
             any_missing = .true.
@@ -671,13 +619,14 @@ contains
       end do const_read_loop
 
       ! Check if we should fail due to missing variables
-      if (any_missing .and. error_on_not_found_local) then
-         call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
-                     'Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+      if (any_missing) then
+         if (error_on_not_found_local) then
+            call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
+                        '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+         end if
+      else
+         call mark_as_read_from_file(std_name)
       end if
-
-      ! Mark the base variable as read from file (only if no errors)
-      call mark_as_read_from_file(std_name)
 
       ! Clean up
       deallocate(constituent_short_names)
@@ -686,13 +635,11 @@ contains
    end subroutine read_constituent_dimensioned_field_2d
 
    function constituent_dim_file_var_names(base_name, cname) result(var_names)
-      ! Build candidate file variable names '<base_name>_<cname>' for a
-      ! constituent-dimensioned field.  netCDF variable names are
-      ! case-sensitive, but a constituent name that is not enumerated in the
-      ! registry derives from its standard name, which is case-insensitive and
-      ! arrives lowercased from capgen (e.g. 'co2' for a field authored 'CO2').
-      ! Try the constituent name as registered plus its all-upper and all-lower
-      ! spellings; the base name keeps its case.
+      ! Return candidate '<base_name>_<cname>' names with cname as-is,
+      ! uppercased, and lowercased (base_name keeps its case).
+      ! Needed because netCDF names are case-sensitive, while constituents
+      ! not listed in the registry arrive lowercased from the CCPP framework
+      ! (e.g., 'co2' for a file variable named 'CO2').
       use string_utils, only: to_upper, to_lower
       use shr_kind_mod, only: cl => shr_kind_cl
 
@@ -705,6 +652,525 @@ contains
       var_names(3) = trim(base_name) // '_' // trim(to_lower(cname))
 
    end function constituent_dim_file_var_names
+
+   subroutine find_constituent_dim_var(file, base_name, cname, found_name, vardesc, var_found)
+      ! Find the file variable '<base_name>_<cname>' for a single constituent,
+      ! checking case variants via constituent_dim_file_var_names.
+      ! If not found and cname starts with 'cnst_'
+      ! (added to constituents not named in the registry, e.g., cnst_dst_a1),
+      ! retry with that prefix stripped.
+      use pio,           only: file_desc_t, var_desc_t
+      use cam_pio_utils, only: cam_pio_find_var
+
+      ! Dummy arguments
+      type(file_desc_t), intent(inout) :: file        ! Parallel I/O (PIO) file type
+      character(len=*),  intent(in)    :: base_name   ! "Base" name used to construct variable name (base_constname)
+      character(len=*),  intent(in)    :: cname       ! Constituent short name
+      character(len=*),  intent(out)   :: found_name  ! Name of the variable found on file
+      type(var_desc_t),  intent(out)   :: vardesc     ! PIO descriptor of the variable found on file
+      logical,           intent(out)   :: var_found   ! Flag to mark variable was found
+
+      var_found = .false.
+      call cam_pio_find_var(file, constituent_dim_file_var_names(base_name, cname), &
+           found_name, vardesc, var_found)
+
+      if (.not. var_found .and. len_trim(cname) > 5) then
+         if (cname(1:5) == 'cnst_') then
+            call cam_pio_find_var(file, constituent_dim_file_var_names(base_name, cname(6:)), &
+                 found_name, vardesc, var_found)
+         end if
+      end if
+
+   end subroutine find_constituent_dim_var
+
+   subroutine get_constituent_short_names(const_props, constituent_short_names)
+      !REMOVECAM:
+      ! Because the constituent properties pointer contains standard names, and not input constituent names
+      ! (e.g., Q, CLDLIQ, ...) which are used in the input file names,
+      ! we have to construct a mapping of the standard names to the short input IC file names
+      ! When CAM is retired and only standard names are used for constituents, this mapping can be removed.
+      use shr_kind_mod,              only: cm => shr_kind_cm, cl => shr_kind_cl
+      use cam_abortutils,            only: check_allocate
+      use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
+      use phys_vars_init_check,      only: phys_var_stdnames, input_var_names, phys_var_num
+      use string_utils,              only: to_lower
+
+      ! Dummy arguments
+      type(ccpp_constituent_prop_ptr_t), intent(in)  :: const_props(:)             ! Constituent properties
+      character(len=cm), allocatable,    intent(out) :: constituent_short_names(:) ! Short name per constituent index
+
+      ! Local variables
+      character(len=cm)                :: constituent_std_name
+      integer                          :: const_idx
+      integer                          :: n
+      integer                          :: const_input_idx
+      integer                          :: ierr
+      character(len=cl)                :: errmsg
+
+      character(len=*), parameter      :: subname = 'get_constituent_short_names: '
+
+      allocate(constituent_short_names(size(const_props)), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'constituent_short_names', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
+
+      const_shortmap_loop: do const_idx = 1, size(const_props)
+         ! Get constituent standard name.
+         call const_props(const_idx)%standard_name(constituent_std_name)
+
+         ! Check if constituent standard name is in the registry to look up its IC name
+         ! n.b. this assumes that the first IC name specified in the registry for this constituent
+         ! is the short name
+         const_input_idx = -1
+         phys_inputvar_loop: do n = 1, phys_var_num
+            ! case-insensitive: see find_input_name_idx
+            if (to_lower(trim(phys_var_stdnames(n))) == to_lower(trim(constituent_std_name))) then
+               const_input_idx = n
+               exit phys_inputvar_loop
+            end if
+         end do phys_inputvar_loop
+
+         if (const_input_idx > 0) then
+            ! Use the first entry from the input_var_names -- assumed to be short name.
+            constituent_short_names(const_idx) = trim(input_var_names(1, const_input_idx))
+         else
+            ! Use the standard name itself if not found in registry.
+            constituent_short_names(const_idx) = trim(constituent_std_name)
+         end if
+      end do const_shortmap_loop
+      !END REMOVECAM
+
+   end subroutine get_constituent_short_names
+
+   ! Read a (ncol, nlev, pcnst) field stored on file as per-constituent
+   ! <base_var_name>_<constituent_name> variables, placing each slice at its
+   ! runtime constituent index.
+   subroutine read_constituent_dimensioned_field_3d(const_props, file, std_name, base_var_names, vcoord_name, timestep, field_array, error_on_not_found)
+      use ccpp_kinds,           only: kind_phys
+      use shr_assert_mod,       only: shr_assert_in_domain
+      use shr_sys_mod,          only: shr_sys_flush
+      use shr_kind_mod,         only: cm => shr_kind_cm, cl => shr_kind_cl, cx => shr_kind_cx
+      use pio,                  only: file_desc_t, var_desc_t
+      use spmd_utils,           only: masterproc
+      use cam_abortutils,       only: endrun, check_allocate
+      use cam_logfile,          only: iulog
+      use cam_field_read,       only: cam_read_field
+      use vert_coord,           only: pver, pverp
+      use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
+      use phys_vars_init_check, only: mark_as_read_from_file
+
+      ! Dummy arguments
+      type(ccpp_constituent_prop_ptr_t),     intent(in)    :: const_props(:)      ! Constituent properties
+      type(file_desc_t),                     intent(inout) :: file   !Parallel I/O (PIO) file type.
+      character(len=*),  intent(in)                        :: std_name            ! Standard name of base variable.
+      character(len=*),                      intent(in)    :: base_var_names(:)   ! "Base" name(s) used to construct variable name (base_constname)
+      character(len=*),                      intent(in)    :: vcoord_name         ! Vertical coordinate name ('lev' or 'ilev')
+      integer,                               intent(in)    :: timestep            ! Timestep to read [count]
+      real(kind_phys),                       intent(inout) :: field_array(:,:,:)  ! Output field array (ncol, nlev, pcnst)
+      logical, optional,                     intent(in)    :: error_on_not_found  ! Flag to error and exit if not found
+
+      ! Local variables
+      logical                          :: var_found
+      character(len=cm)                :: constituent_name
+      character(len=cl)                :: file_var_name
+      character(len=cl)                :: found_name
+      character(len=cx)                :: missing_vars
+      type(var_desc_t)                 :: vardesc
+      real(kind_phys), allocatable     :: buffer(:,:)
+      integer                          :: const_idx, base_idx
+      integer                          :: num_levs
+      integer                          :: ierr
+      logical                          :: error_on_not_found_local
+      logical                          :: any_missing
+
+      character(len=cm), allocatable   :: constituent_short_names(:)
+      character(len=cl)                :: errmsg
+
+      character(len=*), parameter      :: subname = 'read_constituent_dimensioned_field: '
+
+      if (present(error_on_not_found)) then
+         error_on_not_found_local = error_on_not_found
+      else
+         error_on_not_found_local = .true.
+      end if
+
+      if (trim(vcoord_name) == 'lev') then
+         num_levs = pver
+      else if (trim(vcoord_name) == 'ilev') then
+         num_levs = pverp
+      else
+         call endrun(subname//'Unknown vcoord_name, '//trim(vcoord_name))
+      end if
+
+      any_missing = .false.
+      missing_vars = ''
+
+      allocate(buffer(size(field_array, 1), num_levs), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'buffer', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
+
+      ! Map constituents to the short names used in file variable names.
+      call get_constituent_short_names(const_props, constituent_short_names)
+
+      ! Find which base_var_names entry is present on file (assumes all
+      ! constituents share a single base name, e.g., not mixing cam_in_cflx_Q
+      ! and cflx_CLDLIQ in one file).
+      base_idx_loop: do base_idx = 1, size(base_var_names)
+         const_idx_loop: do const_idx = 1, size(const_props)
+            constituent_name = constituent_short_names(const_idx)
+
+            call find_constituent_dim_var(file, base_var_names(base_idx),       &
+                 constituent_name, found_name, vardesc, var_found)
+
+            if(var_found) then
+               exit base_idx_loop
+            end if
+         end do const_idx_loop
+      end do base_idx_loop
+
+      if(.not. var_found) then
+         if(error_on_not_found_local) then
+            call endrun(subname // 'Required constituent-dimensioned variables not found: No match for ' // trim(std_name))
+         else
+            if (masterproc) then
+               write(iulog, *) subname // 'Required constituent-dimensioned variables not found: No match for ' // trim(std_name)
+               call shr_sys_flush(iulog)
+            end if
+            return
+         end if
+      end if
+
+      const_read_loop: do const_idx = 1, size(const_props)
+         constituent_name = constituent_short_names(const_idx)
+         file_var_name = trim(base_var_names(base_idx)) // '_' // trim(constituent_name)
+
+         call find_constituent_dim_var(file, base_var_names(base_idx),          &
+              constituent_name, found_name, vardesc, var_found)
+
+         if (var_found) then
+            if (masterproc) then
+               write(iulog, *) 'Reading constituent-dimensioned input field, ', trim(found_name)
+               call shr_sys_flush(iulog)
+            end if
+
+            call cam_read_field(found_name, file, buffer, var_found, &
+                 timelevel=timestep, dim3name=trim(vcoord_name),     &
+                 dim3_bnds=[1, num_levs])
+
+            ! cam_read_field only reports a variable as not read when it is absent from the file,
+            ! which cannot happen for a name that has just been located on the file.
+            if (.not. var_found) then
+               call endrun(subname//'Unable to read the found variable "'//trim(found_name)// &
+                    '" from file. Please check that the file is not corrupted or damaged.')
+            end if
+
+            field_array(:, :, const_idx) = buffer(:, :)
+
+            call shr_assert_in_domain(field_array(:, :, const_idx), is_nan=.false., &
+                 varname=trim(found_name), &
+                 msg=subname//'NaN found in '//trim(found_name))
+         else
+            any_missing = .true.
+            if (len_trim(missing_vars) > 0) then
+               missing_vars = trim(missing_vars) // ', ' // trim(file_var_name)
+            else
+               missing_vars = trim(file_var_name)
+            end if
+
+            if (.not. error_on_not_found_local) then
+               ! Leave slice at its pre-initialized default value
+               if (masterproc) then
+                  write(iulog, *) 'Constituent-dimensioned field ', trim(file_var_name), &
+                                 ' not found, using default value for constituent ', trim(constituent_name)
+                  call shr_sys_flush(iulog)
+               end if
+            end if
+         end if
+      end do const_read_loop
+
+      ! Check if we should fail due to missing variables
+      if (any_missing) then
+         if (error_on_not_found_local) then
+            call endrun(subname//'Required constituent-dimensioned variables not found: ' // trim(missing_vars) // &
+                        '. Make sure the constituent short name is the first in the <ic_file_input_names> list in the registry.')
+         end if
+      else
+         call mark_as_read_from_file(std_name)
+      end if
+
+      deallocate(constituent_short_names)
+      deallocate(buffer)
+
+   end subroutine read_constituent_dimensioned_field_3d
+
+   ! Read a (ncol, nslice) field where each slice n = 1..nslice is stored on
+   ! file as <base_name><n> (e.g., cam_in_dstflx_bin1..4 for registry
+   ! <ic_file_input_names> entry 'cam_in_dstflx_bin').
+   subroutine read_indexed_dimensioned_field(file, std_name, base_var_names, timestep, field_array, error_on_not_found)
+      use ccpp_kinds,           only: kind_phys
+      use shr_assert_mod,       only: shr_assert_in_domain
+      use shr_sys_mod,          only: shr_sys_flush
+      use shr_kind_mod,         only: cl => shr_kind_cl, cx => shr_kind_cx
+      use pio,                  only: file_desc_t, var_desc_t
+      use spmd_utils,           only: masterproc
+      use cam_pio_utils,        only: cam_pio_find_var
+      use cam_abortutils,       only: endrun, check_allocate
+      use cam_logfile,          only: iulog
+      use cam_field_read,       only: cam_read_field
+      use phys_vars_init_check, only: mark_as_read_from_file
+
+      ! Dummy arguments
+      type(file_desc_t),                     intent(inout) :: file   !Parallel I/O (PIO) file type.
+      character(len=*),  intent(in)                        :: std_name            ! Standard name of base variable.
+      character(len=*),                      intent(in)    :: base_var_names(:)   ! "Base" name(s) used to construct variable name (base_varname<n>)
+      integer,                               intent(in)    :: timestep            ! Timestep to read [count]
+      real(kind_phys),                       intent(inout) :: field_array(:,:)    ! Output field array (ncol, indexed dimension)
+      logical, optional,                     intent(in)    :: error_on_not_found  ! Flag to error and exit if not found
+
+      ! Local variables
+      logical                          :: var_found
+      character(len=cl)                :: file_var_name
+      character(len=cl)                :: found_name
+      character(len=cx)                :: missing_vars
+      type(var_desc_t)                 :: vardesc
+      real(kind_phys), allocatable     :: buffer(:)
+      integer                          :: slice_idx, base_idx
+      integer                          :: ierr
+      logical                          :: error_on_not_found_local
+      logical                          :: any_missing
+
+      character(len=cl)                :: errmsg
+
+      character(len=*), parameter      :: subname = 'read_indexed_dimensioned_field: '
+
+      if (present(error_on_not_found)) then
+         error_on_not_found_local = error_on_not_found
+      else
+         error_on_not_found_local = .true.
+      end if
+
+      any_missing = .false.
+      missing_vars = ''
+
+      allocate(buffer(size(field_array, 1)), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'buffer', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
+
+      ! Find which base_var_names prefix is present on file (assumes all
+      ! slices share a single prefix).
+      base_idx_loop: do base_idx = 1, size(base_var_names)
+         slice_idx_loop: do slice_idx = 1, size(field_array, 2)
+            write(file_var_name, '(a,i0)') trim(base_var_names(base_idx)), slice_idx
+
+            var_found = .false.
+            call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found)
+
+            if(var_found) then
+               exit base_idx_loop
+            end if
+         end do slice_idx_loop
+      end do base_idx_loop
+
+      if(.not. var_found) then
+         if(error_on_not_found_local) then
+            call endrun(subname // 'Required indexed-dimensioned variables not found: No match for ' // trim(std_name))
+         else
+            if (masterproc) then
+               write(iulog, *) subname // 'Required indexed-dimensioned variables not found: No match for ' // trim(std_name)
+               call shr_sys_flush(iulog)
+            end if
+            return
+         end if
+      end if
+
+      slice_read_loop: do slice_idx = 1, size(field_array, 2)
+         write(file_var_name, '(a,i0)') trim(base_var_names(base_idx)), slice_idx
+
+         var_found = .false.
+         call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found)
+
+         if (var_found) then
+            if (masterproc) then
+               write(iulog, *) 'Reading indexed-dimensioned input field, ', trim(found_name)
+               call shr_sys_flush(iulog)
+            end if
+
+            call cam_read_field(found_name, file, buffer, var_found, timelevel=timestep)
+
+            ! cam_read_field only reports a variable as not read when it is absent from the file,
+            ! which cannot happen for a name that has just been located on the file.
+            if (.not. var_found) then
+               call endrun(subname//'Unable to read the found variable "'//trim(found_name)// &
+                    '" from file. Please check that the file is not corrupted or damaged.')
+            end if
+
+            field_array(:, slice_idx) = buffer(:)
+
+            call shr_assert_in_domain(field_array(:, slice_idx), is_nan=.false., &
+                 varname=trim(found_name), &
+                 msg=subname//'NaN found in '//trim(found_name))
+         else
+            any_missing = .true.
+            if (len_trim(missing_vars) > 0) then
+               missing_vars = trim(missing_vars) // ', ' // trim(file_var_name)
+            else
+               missing_vars = trim(file_var_name)
+            end if
+
+            if (.not. error_on_not_found_local) then
+               ! Leave slice at its pre-initialized default value
+               if (masterproc) then
+                  write(iulog, *) 'Indexed-dimensioned field ', trim(file_var_name), &
+                                 ' not found, using default value for this slice'
+                  call shr_sys_flush(iulog)
+               end if
+            end if
+         end if
+      end do slice_read_loop
+
+      ! Check if we should fail due to missing variables
+      if (any_missing) then
+         if (error_on_not_found_local) then
+            call endrun(subname//'Required index-dimensioned variables not found: ' // trim(missing_vars) // &
+                        '. Make sure the <ic_file_input_names> in the registry hold the numbered-variable prefix.')
+         end if
+      else
+         call mark_as_read_from_file(std_name)
+      end if
+
+      deallocate(buffer)
+
+   end subroutine read_indexed_dimensioned_field
+
+   ! Compare each constituent slice of field_array against the corresponding
+   ! <base_var_name>_<constituent_name> variable in the check file.
+   ! Constituents absent from the check file are skipped.
+   subroutine check_constituent_dimensioned_field_2d(const_props, file, base_var_names, &
+        timestep, field_array, min_difference, min_relative_value, is_first, diff_found)
+      use ccpp_kinds,           only: kind_phys
+      use shr_kind_mod,         only: cm => shr_kind_cm, cl => shr_kind_cl
+      use pio,                  only: file_desc_t, var_desc_t
+      use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
+
+      ! Dummy arguments
+      type(ccpp_constituent_prop_ptr_t), intent(in)    :: const_props(:)      ! Constituent properties
+      type(file_desc_t),                 intent(inout) :: file                ! Parallel I/O (PIO) file type
+      character(len=*),                  intent(in)    :: base_var_names(:)   ! "Base" name(s) used to construct variable name (base_constname)
+      integer,                           intent(in)    :: timestep            ! Timestep to check [count]
+      real(kind_phys),                   intent(in)    :: field_array(:,:)    ! Field array to check (ncol, pcnst)
+      real(kind_phys),                   intent(in)    :: min_difference
+      real(kind_phys),                   intent(in)    :: min_relative_value
+      logical,                           intent(inout) :: is_first
+      logical,                           intent(out)   :: diff_found
+
+      ! Local variables
+      logical                          :: var_found
+      logical                          :: slice_diff_found
+      character(len=cm)                :: constituent_name
+      character(len=cl)                :: found_name
+      type(var_desc_t)                 :: vardesc
+      integer                          :: const_idx
+      integer                          :: n
+
+      character(len=cm), allocatable   :: constituent_short_names(:)
+
+      diff_found = .false.
+
+      ! Use the same short names as read_constituent_dimensioned_field,
+      ! so the check resolves exactly the file variable names the read used.
+      call get_constituent_short_names(const_props, constituent_short_names)
+
+      const_check_loop: do const_idx = 1, size(const_props)
+         constituent_name = constituent_short_names(const_idx)
+
+         ! Find <base_name>_<constituent_name> on the check file
+         ! (see find_constituent_dim_var for the name variants tried).
+         var_found = .false.
+         base_idx_loop: do n = 1, size(base_var_names)
+            call find_constituent_dim_var(file, base_var_names(n),              &
+                 constituent_name, found_name, vardesc, var_found)
+            if (var_found) exit base_idx_loop
+         end do base_idx_loop
+
+         if (.not. var_found) cycle const_check_loop
+
+         ! Pass found_name as stdname so check output and ncdata_check_exclude
+         ! match against the per-constituent variable name.
+         call check_field(file, [found_name], timestep,                        &
+              field_array(:, const_idx), trim(found_name),                     &
+              min_difference, min_relative_value, is_first, slice_diff_found)
+         if (slice_diff_found) then
+            diff_found = .true.
+         end if
+      end do const_check_loop
+
+      deallocate(constituent_short_names)
+
+   end subroutine check_constituent_dimensioned_field_2d
+
+   ! Vertically-resolved (ncol, nlev, pcnst) overload of check_constituent_dimensioned_field.
+   subroutine check_constituent_dimensioned_field_3d(const_props, file, base_var_names, &
+        vcoord_name, timestep, field_array, min_difference, min_relative_value, is_first, diff_found)
+      use ccpp_kinds,           only: kind_phys
+      use shr_kind_mod,         only: cm => shr_kind_cm, cl => shr_kind_cl
+      use pio,                  only: file_desc_t, var_desc_t
+      use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
+
+      ! Dummy arguments
+      type(ccpp_constituent_prop_ptr_t), intent(in)    :: const_props(:)      ! Constituent properties
+      type(file_desc_t),                 intent(inout) :: file                ! Parallel I/O (PIO) file type
+      character(len=*),                  intent(in)    :: base_var_names(:)   ! "Base" name(s) used to construct variable name (base_constname)
+      character(len=*),                  intent(in)    :: vcoord_name         ! Vertical coordinate name ('lev' or 'ilev')
+      integer,                           intent(in)    :: timestep            ! Timestep to check [count]
+      real(kind_phys),                   intent(in)    :: field_array(:,:,:)  ! Field array to check (ncol, nlev, pcnst)
+      real(kind_phys),                   intent(in)    :: min_difference
+      real(kind_phys),                   intent(in)    :: min_relative_value
+      logical,                           intent(inout) :: is_first
+      logical,                           intent(out)   :: diff_found
+
+      ! Local variables
+      logical                          :: var_found
+      logical                          :: slice_diff_found
+      character(len=cm)                :: constituent_name
+      character(len=cl)                :: found_name
+      type(var_desc_t)                 :: vardesc
+      integer                          :: const_idx
+      integer                          :: n
+
+      character(len=cm), allocatable   :: constituent_short_names(:)
+
+      diff_found = .false.
+
+      ! Use the same short names as read_constituent_dimensioned_field,
+      ! so the check resolves exactly the file variable names the read used.
+      call get_constituent_short_names(const_props, constituent_short_names)
+
+      const_check_loop: do const_idx = 1, size(const_props)
+         constituent_name = constituent_short_names(const_idx)
+
+         ! Find <base_name>_<constituent_name> on the check file
+         ! (see find_constituent_dim_var for the name variants tried).
+         var_found = .false.
+         base_idx_loop: do n = 1, size(base_var_names)
+            call find_constituent_dim_var(file, base_var_names(n),              &
+                 constituent_name, found_name, vardesc, var_found)
+            if (var_found) exit base_idx_loop
+         end do base_idx_loop
+
+         if (.not. var_found) cycle const_check_loop
+
+         ! Pass found_name as stdname so check output and ncdata_check_exclude
+         ! match against the per-constituent variable name.
+         call check_field(file, [found_name], vcoord_name, timestep,          &
+              field_array(:, :, const_idx), trim(found_name),                 &
+              min_difference, min_relative_value, is_first, slice_diff_found)
+         if (slice_diff_found) then
+            diff_found = .true.
+         end if
+      end do const_check_loop
+
+      deallocate(constituent_short_names)
+
+   end subroutine check_constituent_dimensioned_field_3d
 
    subroutine check_field_2d(file, var_names, timestep, current_value,        &
       stdname, min_difference, min_relative_value, is_first, diff_found)
@@ -719,7 +1185,7 @@ contains
       use mpi,            only: mpi_maxloc, mpi_sum, mpi_status_size
       use mpi,            only: mpi_2double_precision, mpi_integer
       use mpi,            only: mpi_double_precision
-      use shr_infnan_mod, only: shr_infnan_isnan
+      use shr_infnan_mod, only: shr_infnan_isnan, shr_infnan_qnan, assignment(=)
       use cam_logfile,    only: debug_output, DEBUGOUT_INFO
 
       !Max possible length of variable name in file:
@@ -775,7 +1241,8 @@ contains
       !Initialize output variables
       ierr = 0
       allocate(buffer(size(current_value)), stat=ierr, errmsg=errmsg)
-      call check_allocate(ierr, subname, 'buffer', errmsg=errmsg)
+      call check_allocate(ierr, subname, 'buffer', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
       max_diff_col  = 0
       diff_count    = 0
       diff          = 0._kind_phys
@@ -802,16 +1269,14 @@ contains
             local_count        = 0
 
             do col = 1, size(buffer)
-               ! First, check if there are NaNs anywhere in the state or snapshot
-               if (shr_infnan_isnan(current_value(col)) .or.                     &
+               ! Check for NaNs in model state or snapshot before computing diffs:
+               if (shr_infnan_isnan(current_value(col)) .or.                 &
                    shr_infnan_isnan(buffer(col))) then
                   nan_count = nan_count + 1
 
-                  if (.not. has_nan) then ! First NaN found for this variable
+                  if (.not. has_nan) then
                      has_nan = .true.
-
-                     ! Set max diff to NaN (if not already) to signal NaN was found
-                     max_diff(1) = current_value(col) - buffer(col) ! = nan
+                     max_diff(1) = shr_infnan_qnan
                      max_diff_col = col
                   end if
                else
@@ -829,10 +1294,13 @@ contains
                      diff = abs(current_value(col) - buffer(col)) /              &
                         abs(current_value(col))
                   end if
-                  ! Only update max diff if greater and not already nan:
-                  if (diff > max_diff(1) .and. .not. has_nan) then
-                     max_diff(1)  = diff
-                     max_diff_col = col
+                  ! Once a NaN is recorded, keep max_diff locked to that first NaN
+                  ! (and avoid '>' on NaN, which raises FE_INVALID):
+                  if (.not. has_nan) then
+                     if (diff > max_diff(1)) then
+                        max_diff(1)  = diff
+                        max_diff_col = col
+                     end if
                   end if
                   if (diff > min_difference) then
                      diff_count = diff_count + 1
@@ -929,7 +1397,7 @@ contains
       use mpi,            only: mpi_2double_precision, mpi_integer
       use mpi,            only: mpi_double_precision
       use vert_coord,     only: pver, pverp
-      use shr_infnan_mod, only: shr_infnan_isnan
+      use shr_infnan_mod, only: shr_infnan_isnan, shr_infnan_qnan, assignment(=)
       use cam_logfile,    only: debug_output, DEBUGOUT_INFO
 
       !Max possible length of variable name in file:
@@ -991,7 +1459,8 @@ contains
       ierr = 0
       allocate(buffer(size(current_value, 1), size(current_value, 2)),        &
         stat=ierr, errmsg=errmsg)
-      call check_allocate(ierr, subname, 'buffer', errmsg=errmsg)
+      call check_allocate(ierr, subname, 'buffer', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
       max_diff_col  = 0
       max_diff_lev  = 0
       diff_count    = 0
@@ -1028,16 +1497,14 @@ contains
 
             do lev = 1, num_levs
                do col = 1, size(buffer(:,lev))
-                  ! First, check if there are NaNs anywhere in the state or snapshot
-                  if (shr_infnan_isnan(current_value(col, lev)) .or.             &
+                  ! Check for NaNs in model state or snapshot before computing diffs:
+                  if (shr_infnan_isnan(current_value(col, lev)) .or.         &
                       shr_infnan_isnan(buffer(col, lev))) then
                      nan_count = nan_count + 1
 
-                     if (.not. has_nan) then ! First NaN found for this variable
+                     if (.not. has_nan) then
                         has_nan = .true.
-
-                        ! Set max diff to NaN (if not already) to signal NaN was found
-                        max_diff(1) = current_value(col,lev) - buffer(col,lev) ! = nan
+                        max_diff(1) = shr_infnan_qnan
                         max_diff_col = col
                         max_diff_lev = lev
                      end if
@@ -1056,10 +1523,14 @@ contains
                         diff = abs(current_value(col, lev) - buffer(col, lev)) / &
                            abs(current_value(col, lev))
                      end if
-                     if (diff > max_diff(1)) then
-                        max_diff(1) = diff
-                        max_diff_col = col
-                        max_diff_lev = lev
+                     ! Once a NaN is recorded, keep max_diff locked to that first NaN
+                     ! (and avoid '>' on NaN, which raises FE_INVALID):
+                     if (.not. has_nan) then
+                        if (diff > max_diff(1)) then
+                           max_diff(1)  = diff
+                           max_diff_col = col
+                           max_diff_lev = lev
+                        end if
                      end if
                      !Determine if diff is large enough to be considered a "hit"
                      if (diff > min_difference) then
@@ -1165,6 +1636,7 @@ contains
       use mpi,            only: mpi_maxloc, mpi_sum, mpi_status_size
       use mpi,            only: mpi_2double_precision, mpi_integer, mpi_double_precision
       use vert_coord,     only: pver, pverp
+      use shr_infnan_mod, only: shr_infnan_isnan, shr_infnan_qnan, assignment(=)
       use cam_logfile,    only: debug_output, DEBUGOUT_INFO
 
       !Max possible length of variable name in file:
@@ -1229,7 +1701,8 @@ contains
       ierr = 0
       allocate(buffer(size(current_value, 1), size(current_value, 2),         &
                       size(current_value, 3)),  stat=ierr, errmsg=errmsg)
-      call check_allocate(ierr, subname, 'buffer', errmsg=errmsg)
+      call check_allocate(ierr, subname, 'buffer', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
       max_diff_col       = 0
       max_diff_lev       = 0
       max_diff_extra_dim = 0
@@ -1270,16 +1743,14 @@ contains
             do extra_dim = 1, size(buffer, 3)
                do lev = 1, num_levs
                   do col = 1, size(buffer(:,lev,extra_dim))
-                     ! Check for NaNs first
-                     if (current_value(col, lev, extra_dim) /= current_value(col, lev, extra_dim) .or. &
-                         buffer(col, lev, extra_dim) /= buffer(col, lev, extra_dim)) then
+                     ! Check for NaNs in model state or snapshot before computing diffs:
+                     if (shr_infnan_isnan(current_value(col, lev, extra_dim)) .or. &
+                         shr_infnan_isnan(buffer(col, lev, extra_dim))) then
                         nan_count = nan_count + 1
+
                         if (.not. has_nan) then
                            has_nan = .true.
-
-                           ! Force max_diff to NaN to signal NaN found
-                           max_diff(1) = current_value(col, lev, extra_dim) - &
-                                         buffer(col, lev, extra_dim)
+                           max_diff(1)        = shr_infnan_qnan
                            max_diff_col       = col
                            max_diff_lev       = lev
                            max_diff_extra_dim = extra_dim
@@ -1301,11 +1772,15 @@ contains
                                   abs(current_value(col, lev, extra_dim))
                         end if
 
-                        if (diff > max_diff(1)) then
-                           max_diff(1) = diff
-                           max_diff_col       = col
-                           max_diff_lev       = lev
-                           max_diff_extra_dim = extra_dim
+                        ! Once a NaN is recorded, keep max_diff locked to that first NaN
+                        ! (and avoid '>' on NaN, which raises FE_INVALID):
+                        if (.not. has_nan) then
+                           if (diff > max_diff(1)) then
+                              max_diff(1)        = diff
+                              max_diff_col       = col
+                              max_diff_lev       = lev
+                              max_diff_extra_dim = extra_dim
+                           end if
                         end if
 
                         if (diff > min_difference) then
@@ -1415,6 +1890,7 @@ contains
       ! dropped; the relative order of the rest is preserved (first match
       ! wins in check_field_excluded).
       !
+      use shr_kind_mod,   only: cl => shr_kind_cl
       use cam_abortutils, only: check_allocate
       use string_utils,   only: to_lower
 
@@ -1423,7 +1899,7 @@ contains
 
       !Local variables:
       integer :: i, num_patterns, ierr
-      character(len=256) :: errmsg
+      character(len=cl) :: errmsg
       character(len=*), parameter :: subname = 'set_check_field_exclusions'
 
       num_patterns = 0
@@ -1437,7 +1913,8 @@ contains
          deallocate(check_exclude_patterns)
       end if
       allocate(check_exclude_patterns(num_patterns), stat=ierr, errmsg=errmsg)
-      call check_allocate(ierr, subname, 'check_exclude_patterns(num_patterns)', errmsg=errmsg)
+      call check_allocate(ierr, subname, 'check_exclude_patterns(num_patterns)', &
+           file=__FILE__, line=__LINE__, errmsg=errmsg)
 
       num_patterns = 0
       do i = 1, size(patterns)
