@@ -60,7 +60,7 @@ subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
    type(runtime_options), intent(in)    :: cam_runtime_opts ! Runtime settings object
    type(dyn_export_t),    intent(inout) :: dyn_out          ! dynamics export
    type(physics_state),   intent(inout) :: phys_state
-   type(physics_tend),   intent(inout) :: phys_tend
+   type(physics_tend),    intent(inout) :: phys_tend
 
 
    ! LOCAL VARIABLES
@@ -610,7 +610,7 @@ subroutine derived_phys_dry(cam_runtime_opts, phys_state, phys_tend)
    ! arguments
    type(runtime_options), intent(in)    :: cam_runtime_opts ! Runtime settings object
    type(physics_state),   intent(inout) :: phys_state
-   type(physics_tend),   intent(inout) :: phys_tend
+   type(physics_tend),    intent(inout) :: phys_tend
 
    ! local variables
    real(kind_phys) :: factor_array(pcols,nlev)

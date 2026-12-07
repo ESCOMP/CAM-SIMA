@@ -25,14 +25,14 @@
 
 [ suite_name ]
   standard_name = suite_name
-  long_name = name of the CCPP suite to dispatch to
+  long_name = name of the CCPP physics suite
   units = none
   dimensions = ()
   type = character
   kind = len=256
 [ group_name ]
   standard_name = group_name
-  long_name = name of the CCPP suite to dispatch to
+  long_name = name of the CCPP physics group
   units = none
   dimensions = ()
   type = character

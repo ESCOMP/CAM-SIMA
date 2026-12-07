@@ -475,7 +475,7 @@ subroutine dyn_readnl(NLFileName)
    contains
    !---------------------------------------------------------------------------
 
-      function set_vert_remap(remap_T, remap_alg) result(res)
+      function set_vert_remap(remap_T, remap_alg) result(remap_opt)
 
          use cam_abortutils, only: endrun
          use cam_logfile,    only: iulog
@@ -484,7 +484,7 @@ subroutine dyn_readnl(NLFileName)
 
          character(len=*), intent(in) :: remap_T    ! scheme for remapping temperature
          character(len=*), intent(in) :: remap_alg  ! remapping algorithm
-         integer                      :: res
+         integer                      :: remap_opt  ! remap algorithm index
 
          ! check valid remap_T values:
          if (remap_T /= 'thermal_energy_over_P' .and. remap_T /= 'Tv_over_logP') then
@@ -494,34 +494,34 @@ subroutine dyn_readnl(NLFileName)
 
          select case (remap_alg)
          case ('PPM_bc_mirror')
-            res = 1
+            remap_opt = 1
          case ('PPM_bc_PCoM')
-            res = 2
+            remap_opt = 2
          case ('PPM_bc_linear_extrapolation')
-            res = 10
+            remap_opt = 10
          case ('FV3_PPM')
             if (remap_T == 'thermal_energy_over_P') then
-               res = -4
+               remap_opt = -4
             else
-               res = -40
+               remap_opt = -40
             end if
          case ('FV3_CS')
             if (remap_T == 'thermal_energy_over_P') then
-               res = -9
+               remap_opt = -9
             else
-               res = -90
+               remap_opt = -90
             end if
          case ('FV3_CS_2dz_filter')
             if (remap_T == 'thermal_energy_over_P') then
-               res = -10
+               remap_opt = -10
             else
-               res = -100
+               remap_opt = -100
             end if
          case ('FV3_non_monotone_CS_2dz_filter')
             if (remap_T == 'thermal_energy_over_P') then
-               res = -11
+               remap_opt = -11
             else
-               res = -110
+               remap_opt = -110
             end if
          case default
             write(iulog,*)'set_vert_remap: invalid remap_alg= ',trim(remap_alg)
@@ -2533,7 +2533,7 @@ end subroutine check_file_layout
 
 !========================================================================================
 
-function dyn_field_exists(fh, fieldname, required) result(res)
+function dyn_field_exists(fh, fieldname, required) result(field_exists)
 
    use pio,            only: var_desc_t, PIO_inq_varid
    use pio,            only: file_desc_t, PIO_NOERR
@@ -2542,7 +2542,7 @@ function dyn_field_exists(fh, fieldname, required) result(res)
    type(file_desc_t), intent(in) :: fh
    character(len=*),  intent(in) :: fieldname
    logical, optional, intent(in) :: required
-   logical                       :: res
+   logical                       :: field_exists
 
    ! Local variables
    logical                  :: found
@@ -2567,7 +2567,7 @@ function dyn_field_exists(fh, fieldname, required) result(res)
       end if
    end if
 
-   res = found
+   field_exists = found
 
 end function dyn_field_exists
 
