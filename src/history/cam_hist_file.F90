@@ -2507,7 +2507,7 @@ contains
          call check_allocate(ierr, subname, 'field_data', file=__FILE__, line=__LINE__-1, errmsg=errmsg)
       end if
       ! Initialize columns with no accumulated samples
-      field_data = 0.0_r8
+      field_data = field%fill_value()
       ! Shape of array
       dimind = field%dimensions()
 
@@ -3241,6 +3241,12 @@ contains
            masterprocid, mpicom, ierr)
       call MPI_Bcast(hist_interp_type, flen, MPI_CHARACTER,                   &
            masterprocid, mpicom, ierr)
+      call MPI_Bcast(hist_interp_out, 1, MPI_LOGICAL, masterprocid,           &
+           mpicom, ierr)
+      call MPI_Bcast(hist_interp_nlat, 1, MPI_INTEGER, masterprocid,          &
+           mpicom, ierr)
+      call MPI_Bcast(hist_interp_nlon, 1, MPI_INTEGER, masterprocid,          &
+           mpicom, ierr)
       call MPI_Bcast(hist_filename_spec, CL, MPI_CHARACTER,                   &
            masterprocid, mpicom, ierr)
       ! Configure the history file

@@ -280,6 +280,7 @@ module cam_grid_support
       subroutine write_cam_grid_attr(attr, File, file_index)
          use pio, only: file_desc_t
          import      :: cam_grid_attribute_t
+         implicit none
          ! Dummy arguments
          class(cam_grid_attribute_t), intent(inout) :: attr
          type(file_desc_t),           intent(inout) :: File ! PIO file Handle
@@ -291,6 +292,7 @@ module cam_grid_support
    abstract interface
       subroutine print_attr_spec(this)
          import      :: cam_grid_attribute_t
+         implicit none
          ! Dummy arguments
          class(cam_grid_attribute_t), intent(in)    :: this
       end subroutine print_attr_spec
@@ -3271,6 +3273,7 @@ contains
       end if
       allocate(src_out(2), stat=ierr, errmsg=errormsg) ! Currently, all cases have two source dims
       call check_allocate(ierr, subname, 'src_out', file=__FILE__, line=__LINE__-1, errmsg=errormsg)
+      src_out = 0
 
       do i = 1, num_coords
          do j = 1, size(field_dnames)
@@ -3278,6 +3281,10 @@ contains
                src_out(i) = j
             end if
          end do
+         if (src_out(i) == 0) then
+            call endrun(subname//': source dimension, '//trim(coord_dimnames(i))// &
+                 ', not found among field dimensions')
+         end if
       end do
       if (num_coords < 2) then
          src_out(2) = -1  ! Assume a block structure for unstructured grids
@@ -4564,6 +4571,8 @@ contains
          deallocate(coord)
          nullify(coord)
       end if
+      ! Free the longitude decomposition before iodesc is reused for latitude
+      call pio_freedecomp(File, iodesc)
       ! Write out lat
       if (associated(this%latmap)) then
          field_lens(1) = size(this%latmap, 1)
