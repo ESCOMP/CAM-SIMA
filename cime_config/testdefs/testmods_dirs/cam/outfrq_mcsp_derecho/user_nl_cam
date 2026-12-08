@@ -7,7 +7,6 @@ ncdata_check_err = .true.
 min_difference = 2e-15
 ! ZM snapshots are chunked and gathered columns depend on PE/chunk decomposition which will never match SIMA
 ! since SIMA does not have chunking.
-! Covers the gathered mass-flux/dp fields and the real-valued jt/maxg/ideep index copies:
 ncdata_check_exclude = '*gathered_convective_columns*'
 pver=58
 ! ZM namelist as in the CAM7 snapshot run
