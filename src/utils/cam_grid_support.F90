@@ -280,6 +280,7 @@ module cam_grid_support
       subroutine write_cam_grid_attr(attr, File, file_index)
          use pio, only: file_desc_t
          import      :: cam_grid_attribute_t
+         implicit none
          ! Dummy arguments
          class(cam_grid_attribute_t), intent(inout) :: attr
          type(file_desc_t),           intent(inout) :: File ! PIO file Handle
@@ -291,6 +292,7 @@ module cam_grid_support
    abstract interface
       subroutine print_attr_spec(this)
          import      :: cam_grid_attribute_t
+         implicit none
          ! Dummy arguments
          class(cam_grid_attribute_t), intent(in)    :: this
       end subroutine print_attr_spec

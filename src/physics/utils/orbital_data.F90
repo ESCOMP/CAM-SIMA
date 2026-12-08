@@ -44,14 +44,15 @@ contains
     integer, intent(in) :: number_of_columns
 
     integer :: error_code
+    character(len=256) :: errmsg
     character(len=*), parameter :: subroutine_name = &
         trim(module_name)//':(orbital_data_init)'
    
     allocate(solar_zenith_angle(number_of_columns), source=FILL_R8, &
-             stat=error_code)
+             stat=error_code, errmsg=errmsg)
     call check_allocate(error_code, subroutine_name, &
                         'solar_zenith_angle(number_of_columns)', &
-                        file=__FILE__, line=__LINE__)
+                        file=__FILE__, line=__LINE__, errmsg=errmsg)
    
   end subroutine orbital_data_init
 

@@ -80,11 +80,11 @@ contains
     stream_ndep_year_align    = 1 ! align stream_ndep_year_first with this model year
 
     ! For now variable list in stream data file is hard-wired
-    stream_varlist_ndep = (/'NDEP_NHx_month', 'NDEP_NOy_month'/)
+    stream_varlist_ndep = ['NDEP_NHx_month', 'NDEP_NOy_month']
 
     ! Read ndep_stream namelist
     if (masterproc) then
-       open(newunit=nu_nml, file=trim(nlfile), status='old', iostat=nml_error, iomsg=nml_errmsg)
+       open(newunit=nu_nml, file=trim(nlfile), status='old', action='read', iostat=nml_error, iomsg=nml_errmsg)
        if (nml_error /= 0) then
           call endrun(subName//': ERROR opening '//trim(nlfile)//' : '//&
                       errMsg(sourcefile, __LINE__)//' : '//trim(nml_errmsg))
@@ -98,7 +98,7 @@ contains
           end if
        end if
        close(nu_nml)
-    endif
+    end if
     call mpi_bcast(stream_ndep_mesh_filename, len(stream_ndep_mesh_filename), mpi_character, 0, mpicom, ierr)
     if (ierr /= 0) call endrun(trim(subname)//": FATAL: mpi_bcast: stream_ndep_mesh_filename")
     call mpi_bcast(stream_ndep_data_filename, len(stream_ndep_data_filename), mpi_character, 0, mpicom, ierr)
@@ -119,9 +119,9 @@ contains
           write(iulog,'(a)') ' '
           write(iulog,'(a)') 'NDEP STREAM IS NOT USED.'
           write(iulog,'(a)') ' '
-       endif
+       end if
        return
-    endif
+    end if
 
     if (masterproc) then
        write(iulog,'(a)'   ) ' '
@@ -133,7 +133,7 @@ contains
        write(iulog,'(a,i8)')  '  stream_ndep_year_last     = ',stream_ndep_year_last
        write(iulog,'(a,i8)')  '  stream_ndep_year_align    = ',stream_ndep_year_align
        write(iulog,'(a)'   )  ' '
-    endif
+    end if
 
   end subroutine stream_ndep_readnl
 
@@ -168,7 +168,7 @@ contains
          model_clock         = model_clock,                         &
          model_mesh          = model_mesh,                          &
          stream_meshfile     = trim(stream_ndep_mesh_filename),     &
-         stream_filenames    = (/trim(stream_ndep_data_filename)/), &
+         stream_filenames    = [trim(stream_ndep_data_filename)],   &
          stream_yearFirst    = stream_ndep_year_first,              &
          stream_yearLast     = stream_ndep_year_last,               &
          stream_yearAlign    = stream_ndep_year_align,              &

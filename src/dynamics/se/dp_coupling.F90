@@ -15,10 +15,10 @@ public :: d_p_coupling, p_d_coupling
 
 real(r8), allocatable :: q_prev(:,:,:) ! Previous Q for computing tendencies
 
-real(kind_phys), allocatable :: qmin_vals(:) !Consitutent minimum values array
+real(kind_phys), allocatable :: qmin_vals(:) ! Constituent minimum values array
 
 !=========================================================================================
-CONTAINS
+contains
 !=========================================================================================
 
 subroutine d_p_coupling(cam_runtime_opts, phys_state, phys_tend, dyn_out)
@@ -644,10 +644,10 @@ subroutine derived_phys_dry(cam_runtime_opts, phys_state, phys_tend)
 
    ! Create qmin array (if not already generated):
    if (.not.allocated(qmin_vals)) then
-     allocate(qmin_vals(size(const_prop_ptr)), stat=errflg)
+     allocate(qmin_vals(size(const_prop_ptr)), stat=errflg, errmsg=errmsg)
      call check_allocate(errflg, subname, &
                          'qmin_vals(size(cam_model_const_properties))', &
-                         file=__FILE__, line=__LINE__)
+                         file=__FILE__, line=__LINE__, errmsg=errmsg)
 
 
      ! Set relevant minimum values for each constituent:

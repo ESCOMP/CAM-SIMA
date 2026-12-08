@@ -9,12 +9,11 @@ module ic_us_standard_atmosphere
 
 implicit none
 private
-save
 
 public :: us_std_atm_set_ic
 
 !=========================================================================================
-CONTAINS
+contains
 !=========================================================================================
 
 subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
@@ -82,9 +81,9 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
    end if
 
    ncol = size(latvals, 1)
-   allocate(mask_use(ncol), stat=iret)
+   allocate(mask_use(ncol), stat=iret, errmsg=errmsg)
    call check_allocate(iret, subname, 'mask_use(ncol)', &
-                       file=__FILE__, line=__LINE__)
+                       file=__FILE__, line=__LINE__, errmsg=errmsg)
 
    if (present(mask)) then
       if (size(mask_use) /= size(mask)) then
@@ -135,13 +134,13 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
 
    if (present(T)) then
       nlev = size(T, 2)
-      allocate(pmid(nlev), stat=iret)
+      allocate(pmid(nlev), stat=iret, errmsg=errmsg)
       call check_allocate(iret, subname, 'pmid(nlev)', &
-                          file=__FILE__, line=__LINE__)
+                          file=__FILE__, line=__LINE__, errmsg=errmsg)
 
-      allocate(zmid(nlev), stat=iret)
+      allocate(zmid(nlev), stat=iret, errmsg=errmsg)
       call check_allocate(iret, subname, 'zmid(nlev)', &
-                          file=__FILE__, line=__LINE__)
+                          file=__FILE__, line=__LINE__, errmsg=errmsg)
 
       if (present(PHIS_IN)) then
 

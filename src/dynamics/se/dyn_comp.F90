@@ -1285,7 +1285,7 @@ subroutine dyn_run(dyn_state)
    end if
    if (ldiag) then
       abs_ps_tend(:,:,nets:nete) = 0.0_r8
-   endif
+   end if
    do n = 1, nsplit_local
 
       if (ldiag) then
@@ -1327,7 +1327,7 @@ subroutine dyn_run(dyn_state)
 
    if (ldiag) then
       deallocate(ps_before,abs_ps_tend)
-   endif
+   end if
 #ifdef SCAM
    if (single_column) then
       call apply_SC_forcing(dyn_state%elem,hvcoord,TimeLevel,3,.false.)
