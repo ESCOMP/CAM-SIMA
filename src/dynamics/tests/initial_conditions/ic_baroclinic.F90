@@ -431,16 +431,16 @@ contains
     end if
   end subroutine bc_wav_set_ic
 
-  FUNCTION iterate_z_given_pressure(p,ldry_mass_vertical_coordinates,ptop,lat,ztop) result(res)
+  function iterate_z_given_pressure(p,ldry_mass_vertical_coordinates,ptop,lat,ztop) result(z_result)
 
-    real(r8), INTENT(IN)  :: &
+    real(r8), intent(in)  :: &
          p,              &! Pressure (Pa)
          ptop,&! Pressure (Pa)
          lat,&! latitude
          ztop
 
-    logical, INTENT(IN)  :: ldry_mass_vertical_coordinates
-    real(r8)             :: res
+    logical, intent(in)  :: ldry_mass_vertical_coordinates
+    real(r8)             :: z_result
 
     integer :: ix
 
@@ -456,7 +456,7 @@ contains
        p1 =  moist_pressure_given_z(z1,lat)
     end if
 
-    DO ix = 1, 1000
+    do ix = 1, 1000
        z2 = z1 - (p1 - p) * (z1 - z0) / (p1 - p0)
        if (ldry_mass_vertical_coordinates) then
           p2 = weight_of_dry_air_given_z(z2,ptop,lat,ztop)
@@ -464,27 +464,27 @@ contains
           p2 = moist_pressure_given_z(z2,lat)
        end if
 
-       IF (ABS(p2 - p)/p < eps.or.ABS(z1-z2)<eps.or.ABS(p1-p2)<eps) THEN
-          EXIT
-       END IF
+       if (abs(p2 - p)/p < eps.or.abs(z1-z2)<eps.or.abs(p1-p2)<eps) THEN
+          exit
+       e
 
        z0 = z1
        p0 = p1
 
        z1 = z2
        p1 = p2
-    END DO
+    end do
     if (ix==1001) then
       write(iulog,*) "p,p1,z1",p,p1,z1
       call endrun('iteration did not converge in iterate_z_given_pressure')
     end if
-    res = z2
-  END FUNCTION iterate_z_given_pressure
+    z_result = z2
+  end function iterate_z_given_pressure
 
-  FUNCTION moist_pressure_given_z(z,lat) result(res)
+  pure function moist_pressure_given_z(z,lat) result(pres_val)
 
-    real(r8), INTENT(IN) :: z,lat
-    real(r8)             :: res
+    real(r8), intent(in) :: z,lat
+    real(r8)             :: pres_val
     real(r8)             :: aref
     real(r8)             :: T0, constA, constB, constC, constH, scaledZ
     real(r8)             :: inttau1, inttau2
@@ -527,13 +527,13 @@ contains
     !--------------------------------------------
     !    hydrostatic pressure
     !--------------------------------------------
-    res = psurf_moist * exp(- gravit / Rair * (inttau1 - inttau2 * inttermT))
-  END FUNCTION moist_pressure_given_z
+    pres_val = psurf_moist * exp(- gravit / Rair * (inttau1 - inttau2 * inttermT))
+  end function moist_pressure_given_z
 
-  FUNCTION Tv_given_z(z,lat) result(res)
+  pure function Tv_given_z(z,lat) result(temp_val)
 
-    real(r8), INTENT(IN) :: z, lat
-    real(r8)             :: res
+    real(r8), intent(in) :: z, lat
+    real(r8)             :: temp_val
     real(r8)             :: aref,T0, constA, constB, constC, constH, scaledZ
     real(r8)             :: tau1, tau2, rratio, inttermT
     !--------------------------------------------
@@ -574,8 +574,8 @@ contains
     !--------------------------------------------
     !    temperature
     !--------------------------------------------
-    res = 1.0_r8 / (rratio**2 * (tau1 - tau2 * inttermT))
-  END FUNCTION Tv_given_z
+    temp_val = 1.0_r8 / (rratio**2 * (tau1 - tau2 * inttermT))
+  end function Tv_given_z
 
   SUBROUTINE uv_given_z(z,u,v,lat,lon)
 
@@ -645,12 +645,12 @@ contains
   !-----------------------------------------------------------------------
   !    Exponential perturbation function
   !-----------------------------------------------------------------------
-  FUNCTION evaluate_exponential(z,lat,lon) result(res)
+  pure function evaluate_exponential(z,lat,lon) result(pert_val)
 
-    real(r8), INTENT(IN)  :: z ! Altitude (meters)
-    real(r8), INTENT(IN)  :: lat
-    real(r8), INTENT(IN)  :: lon
-    real(r8)              :: res
+    real(r8), intent(in)  :: z ! Altitude (meters)
+    real(r8), intent(in)  :: lat
+    real(r8), intent(in)  :: lon
+    real(r8)              :: pert_val
 
     real(r8) :: greatcircler, perttaper
 
@@ -667,22 +667,22 @@ contains
 
     ! Zonal velocity perturbation
     if (greatcircler < 1.0_r8) then
-       res = pertup * perttaper * exp(- greatcircler**2)
+       pert_val = pertup * perttaper * exp(- greatcircler**2)
     else
-       res = 0.0_r8
+       pert_val = 0.0_r8
     end if
 
-  END FUNCTION evaluate_exponential
+  end function evaluate_exponential
 
   !-----------------------------------------------------------------------
   !    Stream function perturbation function
   !-----------------------------------------------------------------------
-  FUNCTION evaluate_streamfunction(z,lon_local,lat_local) result(res)
+  pure function evaluate_streamfunction(z,lon_local,lat_local) result(pert_val)
 
     real(r8), INTENT(IN)  :: lon_local
     real(r8), INTENT(IN)  :: lat_local
     real(r8), INTENT(IN)  :: z             ! Altitude (meters)
-    real(r8)              :: res
+    real(r8)              :: pert_val
 
     real(r8) :: greatcircler, perttaper, cospert
 
@@ -704,36 +704,36 @@ contains
        cospert = 0.0_r8
     end if
 
-    res = &
+    pert_val = &
          (- pertu0 * pertr * perttaper * cospert**4)
 
-  END FUNCTION evaluate_streamfunction
+  end function evaluate_streamfunction
 
-  FUNCTION qv_given_moist_pressure(pwet,lat) result(res)
+  pure function qv_given_moist_pressure(pwet,lat) result(qv_val)
     use inic_analytic_utils, only: analytic_ic_is_moist
 
     real(r8), INTENT(IN)  :: pwet, lat
-    real(r8)              :: res
+    real(r8)              :: qv_val
 
     real(r8)  :: eta
     if (.not. analytic_ic_is_moist()) then
-      res = 0.0_r8
+      qv_val = 0.0_r8
     else
       eta = pwet/psurf_moist
       if (eta > 0.1_r8) then  ! intialize q if p > 100 hPa
-        res = moistq0 * exp(- (lat/moistqlat)**4)          &
+        qv_val = moistq0 * exp(- (lat/moistqlat)**4)          &
              * exp(- ((eta-1.0_r8)*psurf_moist/moistqp)**2)
       else
-        res = qv_min ! above 100 hPa set q to 1e-12 to avoid supersaturation
+        qv_val = qv_min ! above 100 hPa set q to 1e-12 to avoid supersaturation
       end if
     end if
-  END FUNCTION qv_given_moist_pressure
+  end function qv_given_moist_pressure
 
-  FUNCTION weight_of_water_vapor_given_z(z,lat, ztop) result(res)
+  pure function weight_of_water_vapor_given_z(z,lat, ztop) result(weight_val)
     use inic_analytic_utils, only: analytic_ic_is_moist
 
-    real(r8), INTENT(IN) :: z,lat, ztop
-    real(r8)             :: res
+    real(r8), intent(in) :: z,lat, ztop
+    real(r8)             :: weight_val
     real (r8)            :: xm,xr,integral
     real(r8)             :: qv, z1, z2, Tv,pwet, ztmp
     integer              :: jgw
@@ -742,7 +742,7 @@ contains
       !
       ! dry case
       !
-      res = 0.0_r8
+      weight_val = 0.0_r8
     else
       z1=z
       z2=ztop
@@ -757,15 +757,15 @@ contains
         integral=integral+gaussw(jgw)*gravit*pwet*qv/(Rair*Tv)
       end do
       integral=0.5_r8*(z2-z1)*integral    ! Scale the answer to the range of integration.
-      res = integral
+      weight_val = integral
     end if
-  end FUNCTION weight_of_water_vapor_given_z
+  end function weight_of_water_vapor_given_z
 
 
-  FUNCTION weight_of_dry_air_given_z(z,ptop,lat,ztop) result(res)
+  pure function weight_of_dry_air_given_z(z,ptop,lat,ztop) result(weight_val)
 
-    real (r8), INTENT(IN) :: z,ptop, lat, ztop
-    real(r8)              :: res
+    real (r8), intent(in) :: z,ptop, lat, ztop
+    real(r8)              :: weight_val
     real (r8)             :: xm,xr,integral
     real(r8)              :: qv, z1, z2, Tv,pwet, ztmp
     integer               :: jgw
@@ -783,7 +783,7 @@ contains
        integral=integral+gaussw(jgw)*gravit*pwet*(1-qv)/(Rair*Tv)
     end do
     integral=0.5_r8*(z2-z1)*integral    ! Scale the answer to the range of integration.
-    res = integral+ptop
-  end FUNCTION weight_of_dry_air_given_z
+    weight_val = integral+ptop
+  end function weight_of_dry_air_given_z
 
 end module ic_baroclinic

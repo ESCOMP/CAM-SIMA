@@ -36,13 +36,12 @@ _INC_SEARCH_DIRS = [_SRC_MOD_DIR, __REGISTRY_DIR]
 
 # Required CCPP control-variable metadata file.  Capgen's
 # _validate_required_control_vars rejects a host that does not declare
-# the eight standard names (suite_name, horizontal_loop_begin / _end,
-# thread_number, number_of_threads, number_of_physics_threads,
-# ccpp_error_code, ccpp_error_message) in a type=control table.  No
-# Fortran module backs the table -- control vars are
-# framework-injected at scheme call sites.  Append this file path to
-# every host_files list passed into capgen().
-_CONTROL_VARS_META = os.path.join(_INIT_SAMPLES_DIR, "ccpp_control_vars.meta")
+# the required control variables in a type=control table.  No Fortran
+# module backs the table -- control vars are framework-injected at
+# scheme call sites.  Use the production file from src/data so the
+# tests exercise what CAM-SIMA actually ships.  Append this file path
+# to every host_files list passed into capgen().
+_CONTROL_VARS_META = os.path.join(__REGISTRY_DIR, "ccpp_control_vars.meta")
 
 __FILE_OPEN = (lambda x: open(x, 'r', encoding='utf-8'))
 

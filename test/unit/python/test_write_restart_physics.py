@@ -37,9 +37,9 @@ _INC_SEARCH_DIRS = [_SRC_MOD_DIR, __REGISTRY_DIR]
 # Required CCPP control-variable metadata file (capgen rejects a host
 # that does not declare the required control variables in a
 # type=control table).  Append this file path to every host_files
-# list passed into capgen().
-_CONTROL_VARS_META = os.path.join(_REG_SAMPLES_DIR, "write_init_files",
-                                  "ccpp_control_vars.meta")
+# list passed into capgen().  Use the production file from src/data
+# so the tests exercise what CAM-SIMA actually ships.
+_CONTROL_VARS_META = os.path.join(__REGISTRY_DIR, "ccpp_control_vars.meta")
 
 __FILE_OPEN = lambda x: open(x, 'r', encoding='utf-8')
 

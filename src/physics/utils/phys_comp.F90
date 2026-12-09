@@ -2,6 +2,7 @@ module phys_comp
 
    use ccpp_kinds,    only: kind_phys
    use shr_kind_mod,  only: SHR_KIND_CS, SHR_KIND_CL
+   use shr_kind_mod,  only: SHR_KIND_CX
    use runtime_obj,   only: unset_str
    use physics_grid,  only: columns_on_task
 
@@ -38,7 +39,7 @@ module phys_comp
    real(kind_phys)                         :: min_difference = HUGE(1.0_kind_phys)
    real(kind_phys)                         :: min_relative_value = HUGE(1.0_kind_phys)
 
-   character(len=512) :: errmsg
+   character(len=SHR_KIND_CX) :: errmsg
    integer :: errcode
 
 !==============================================================================
