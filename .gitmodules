@@ -3,29 +3,35 @@
         url           = https://github.com/NCAR/ccpp-framework
         fxtag         = sima_2026-09-01
         fxrequired    = AlwaysRequired
-	fxDONOTUSEurl = https://github.com/NCAR/ccpp-framework
+        fxDONOTUSEurl = https://github.com/NCAR/ccpp-framework
 [submodule "history"]
 	path          = src/history/buffers
 	url           = https://github.com/ESMCI/history_output
-	fxtag         = history01_04
+	fxtag         = history01_05
 	fxrequired    = AlwaysRequired
 	fxDONOTUSEurl = https://github.com/ESMCI/history_output
 [submodule "mpas"]
         path          = src/dynamics/mpas/dycore
         url           = https://github.com/MPAS-Dev/MPAS-Model.git
         fxsparse      = ../.mpas_sparse_checkout
-        fxtag         = v8.4.0
+        fxtag         = v8.4.2
         fxrequired    = AlwaysRequired
         fxDONOTUSEurl = https://github.com/MPAS-Dev/MPAS-Model.git
+[submodule "scotch"]
+        path          = src/dynamics/mpas/scotch
+        url           = https://gitlab.inria.fr/scotch/scotch.git
+        fxtag         = v7.0.18
+        fxrequired    = AlwaysOptional
+        fxDONOTUSEurl = https://gitlab.inria.fr/scotch/scotch.git
 [submodule "ncar-physics"]
         path          = src/physics/ncar_ccpp
-	url           = https://github.com/ESCOMP/atmospheric_physics
-	fxtag         = 15f745dbdb8d54d30b536f61709fd1458edada3a
+        url           = https://github.com/ESCOMP/atmospheric_physics
+        fxtag         = atmos_phys0_34_006
         fxrequired    = AlwaysRequired
         fxDONOTUSEurl = https://github.com/ESCOMP/atmospheric_physics
 [submodule "rrtmgp-data"]
-	path          = src/physics/utils/rrtmgp-data
-	url           = https://github.com/earth-system-radiation/rrtmgp-data.git
+        path          = src/physics/utils/rrtmgp-data
+        url           = https://github.com/earth-system-radiation/rrtmgp-data.git
         fxrequired    = AlwaysRequired
         fxtag         = v1.8
         fxDONOTUSEurl = https://github.com/earth-system-radiation/rrtmgp-data.git
@@ -52,7 +58,7 @@
         url           = https://github.com/ESMCI/cime
         fxtag         = cime6.4.1
         fxrequired    = ToplevelRequired
-	fxDONOTUSEurl = https://github.com/ESMCI/cime
+        fxDONOTUSEurl = https://github.com/ESMCI/cime
 [submodule "clm"]
         path          = components/clm
         url           = https://github.com/ESCOMP/CTSM
@@ -62,15 +68,15 @@
 [submodule "cmeps"]
         path          = components/cmeps
         url           = https://github.com/ESCOMP/CMEPS.git
-        fxtag         = cmeps1.1.54
+        fxtag         = cmeps1.1.58
         fxrequired    = ToplevelRequired
-	fxDONOTUSEurl = https://github.com/ESCOMP/CMEPS.git
+        fxDONOTUSEurl = https://github.com/ESCOMP/CMEPS.git
 [submodule "fms"]
         path          = libraries/FMS
         url           = https://github.com/ESCOMP/FMS_interface
         fxtag         = fi_260310
         fxrequired    = ToplevelRequired
-	fxDONOTUSEurl = https://github.com/ESCOMP/FMS_interface
+        fxDONOTUSEurl = https://github.com/ESCOMP/FMS_interface
 [submodule "mizuRoute"]
         path          = components/mizuRoute
         url           = https://github.com/ESCOMP/mizuRoute
@@ -88,7 +94,7 @@
         url           = https://github.com/NCAR/ParallelIO
         fxtag         = pio2_6_8
         fxrequired    = ToplevelRequired
-	fxDONOTUSEurl = https://github.com/NCAR/ParallelIO
+        fxDONOTUSEurl = https://github.com/NCAR/ParallelIO
 [submodule "rtm"]
         path          = components/rtm
         url           = https://github.com/ESCOMP/RTM
@@ -100,10 +106,10 @@
         url           = https://github.com/ESCOMP/CESM_share
         fxtag         = share1.1.21
         fxrequired    = ToplevelRequired
-	fxDONOTUSEurl = https://github.com/ESCOMP/CESM_share
+        fxDONOTUSEurl = https://github.com/ESCOMP/CESM_share
 [submodule "tools/CUPiD"]
-	path          = tools/CUPiD
-	url           = https://github.com/NCAR/CUPiD.git
-	fxtag         = v0.5.1
-	fxrequired    = ToplevelRequired
-	fxDONOTUSEurl = https://github.com/NCAR/CUPiD.git
+        path          = tools/CUPiD
+        url           = https://github.com/NCAR/CUPiD.git
+        fxtag         = v0.5.1
+        fxrequired    = ToplevelRequired
+        fxDONOTUSEurl = https://github.com/NCAR/CUPiD.git

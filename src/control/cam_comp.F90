@@ -46,7 +46,6 @@ module cam_comp
    public cam_run1           ! CAM run method phase 1
    public cam_run2           ! CAM run method phase 2
    public cam_run3           ! CAM run method phase 3
-   public cam_run4           ! CAM run method phase 4
    public cam_timestep_final ! CAM timestep finalization
    public cam_final          ! CAM Finalization
 
@@ -84,13 +83,14 @@ contains
       !
       !-----------------------------------------------------------------------
 
-      use cam_initfiles,             only: cam_initfiles_open
+      use cam_initfiles,             only: cam_initfiles_open, initial_file_get_id
+      use tracer_data,               only: tracer_data_set_restart_read_file
       use dyn_grid,                  only: model_grid_init
       use phys_comp,                 only: phys_init, phys_suite_name
       use phys_comp,                 only: phys_register
       use dyn_comp,                  only: dyn_init
-!      use cam_restart,               only: cam_read_restart
-      use cam_history,               only: history_init_files
+      use cam_restart,               only: cam_read_restart
+      use cam_history,               only: history_init_files, overwrite_history
 !      use history_scam,              only: scm_intht
       use cam_pio_utils,             only: init_pio_subsystem
       use cam_instance,              only: inst_suffix
@@ -211,6 +211,10 @@ contains
                      file=__FILE__, line=__LINE__)
       end if
 
+      if (initial_run_in) then
+         call dyn_init(cam_runtime_opts, dyn_in, dyn_out)
+      end if
+
       ! Initialize ghg surface values before default initial distributions
       ! are set in dyn_init
       !!XXgoldyXX: This needs to be converted to CCPP and the issue of
@@ -221,23 +225,11 @@ contains
       !!XXgoldyXX: Leaving this place. Why before dyn_init?
       !call ionosphere_init()
 
-      if (initial_run_in) then
-
-         call dyn_init(cam_runtime_opts, dyn_in, dyn_out)
-
-      else
-
-!!XXgoldyXX: v need to import this
-!         call cam_read_restart(cam_in, cam_out, dyn_in, dyn_out,              &
-!              stop_ymd, stop_tod)
-!!XXgoldyXX: ^ need to import this
-
 !!XXgoldyXX: v need to import this
 !         if (BFB_CAM_SCAM_IOP) then
 !            call initialize_iop_history()
 !         end if
 !!XXgoldyXX: ^ need to import this
-      end if
 
       ! Read tropopause climatology
       call tropopause_climo_read_file()
@@ -262,6 +254,10 @@ contains
       ! be run before phys_init
       call rad_aer_init_all()
 
+      if (.not. initial_run_in) then
+         call tracer_data_set_restart_read_file(initial_file_get_id())
+      end if
+
       ! Allocate the CAM-SIMA registry variables and set their initial values.
       call allocate_physics_types_fields(set_init_val_in=.true., reallocate_in=.false.)
       ! ... All registry values from the host must be set *after* the above call
@@ -270,10 +266,10 @@ contains
       dtime_phys = 0.0_r8
       call mark_as_initialized('timestep_for_physics')
 
-      is_first_timestep = .true.
+      is_first_timestep = is_first_step()
       call mark_as_initialized('is_first_timestep')
 
-      is_first_restart_timestep = .false.
+      is_first_restart_timestep = is_first_restart_step()
       call mark_as_initialized('is_first_restart_timestep')
 
       nstep = get_nstep()
@@ -302,9 +298,9 @@ contains
       ! from the topo file into the physics state
       call topography_statics_read_file()
 
-!!XXgoldyXX: v need to import this
-!      call bldfld ()  ! master field list (if branch, only does hash tables)
-!!XXgoldyXX: ^ need to import this
+      if (.not. initial_run_in) then
+         call cam_read_restart(dyn_in, dyn_out)
+      end if
 
       call stepon_init(cam_runtime_opts, dyn_in, dyn_out)
 
@@ -312,6 +308,9 @@ contains
       !    call scm_intht()
       ! end if
       call history_init_files(model_doi_url, caseid, ctitle)
+      if (restart_run_in) then
+         call overwrite_history()
+      end if
 
    end subroutine cam_init
 
@@ -355,6 +354,7 @@ contains
 
       ! Update timestep flags in physics state
       is_first_timestep = is_first_step()
+      is_first_restart_timestep = is_first_restart_step()
       nstep = get_nstep()
 
       !----------------------------------------------------------
@@ -503,52 +503,8 @@ contains
    !
    !-----------------------------------------------------------------------
    !
-
-   subroutine cam_run4(rstwr, nlend,                         &
-        yr_spec, mon_spec, day_spec, sec_spec)
-
-      !-----------------------------------------------------------------------
-      !
-      ! Purpose:  Final phase of atmosphere model run method. This consists
-      !           of all the restart output, history writes, and other
-      !           file output.
-      !
-      !-----------------------------------------------------------------------
-!      use cam_restart,  only: cam_write_restart
-!      use qneg_module,  only: qneg_print_summary
-
-      logical,         intent(in)           :: rstwr    ! write restart file
-      logical,         intent(in)           :: nlend    ! this is final timestep
-      integer,         intent(in), optional :: yr_spec  ! Simulation year
-      integer,         intent(in), optional :: mon_spec ! Simulation month
-      integer,         intent(in), optional :: day_spec ! Simulation day
-      integer,         intent(in), optional :: sec_spec ! Secs in current simulation day
-
-      !
-      ! Write restart files
-      !
-      if (rstwr) then
-         call t_startf('cam_write_restart')
-         if (present(yr_spec) .and. present(mon_spec) .and.                   &
-              present(day_spec).and.present(sec_spec)) then
-!!XXgoldyXX: v need to import this
-!            call cam_write_restart(cam_in, cam_out, dyn_out, yr_spec=yr_spec, &
-!                 mon_spec=mon_spec, day_spec=day_spec, sec_spec= sec_spec)
-!!XXgoldyXX: ^ need to import this
-         else
-!!XXgoldyXX: v need to import this
-!            call cam_write_restart(cam_in, cam_out, dyn_out)
-!!XXgoldyXX: ^ need to import this
-         end if
-         call t_stopf('cam_write_restart')
-      end if
-
-   end subroutine cam_run4
-
-   !
-   !-----------------------------------------------------------------------
-   !
-   subroutine cam_timestep_final(rstwr, nlend, do_ncdata_check, do_history_write)
+   subroutine cam_timestep_final(rstwr, nlend, do_ncdata_check, &
+                   yr_spec, mon_spec, day_spec, sec_spec, do_history_write)
       !-----------------------------------------------------------------------
       !
       ! Purpose:   Timestep final runs at the end of each timestep
@@ -558,15 +514,20 @@ contains
       use phys_comp,    only: phys_timestep_final
       use cam_history,  only: history_write_files
       use cam_history,  only: history_wrap_up
+      use cam_restart,  only: cam_write_restart
       logical, intent(in)  :: rstwr    ! write restart file
       logical, intent(in)  :: nlend    ! this is final timestep
       !Flag for whether a snapshot (ncdata) check should be run or not
       ! - flag is true if this is not the first or last step
-      logical, intent(in)  :: do_ncdata_check
+      logical,         intent(in)           :: do_ncdata_check
+      integer,         intent(in), optional :: yr_spec  ! Simulation year
+      integer,         intent(in), optional :: mon_spec ! Simulation month
+      integer,         intent(in), optional :: day_spec ! Simulation day
+      integer,         intent(in), optional :: sec_spec ! Seconds in current simulation day
       !Flag for whether to perform the history write
-      logical, optional, intent(in) :: do_history_write
-
-      logical :: history_write_loc
+      logical,         intent(in), optional :: do_history_write
+      !Local variables
+      logical                               :: history_write_loc
 
       if (present(do_history_write)) then
          history_write_loc = do_history_write
@@ -577,7 +538,15 @@ contains
       if (history_write_loc) then
          call history_write_files()
       end if
-      ! peverwhee - todo: handle restarts
+      !
+      ! Write restart files
+      !
+      if (rstwr) then
+         call t_startf('cam_write_restart')
+         call cam_write_restart(dyn_out, yr_spec=yr_spec, &
+              mon_spec=mon_spec, day_spec=day_spec, sec_spec= sec_spec)
+         call t_stopf('cam_write_restart')
+      end if
       call history_wrap_up(rstwr, nlend)
 
       !
