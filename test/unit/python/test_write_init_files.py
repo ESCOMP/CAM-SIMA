@@ -19,64 +19,59 @@ import unittest
 import filecmp
 import logging
 
-__TEST_DIR = os.path.dirname(os.path.abspath(__file__))
-_CAM_ROOT = os.path.abspath(os.path.join(__TEST_DIR, os.pardir, os.pardir, os.pardir))
+_TEST_DIR = os.path.dirname(os.path.abspath(__file__))
+_CAM_ROOT = os.path.abspath(os.path.join(_TEST_DIR, os.pardir, os.pardir, os.pardir))
 # capgen compatibility layer (flat-module shims + adapter):
-__COMPAT_DIR = os.path.join(_CAM_ROOT, "cime_config", "capgen_compat")
+_COMPAT_DIR = os.path.join(_CAM_ROOT, "cime_config", "capgen_compat")
 # capgen itself (the canonical code generator):
-__CCPP_DIR = os.path.join(_CAM_ROOT, "ccpp_framework", "capgen")
-__REGISTRY_DIR = os.path.join(_CAM_ROOT, "src", "data")
-_REG_SAMPLES_DIR = os.path.join(__TEST_DIR, "sample_files")
+_CCPP_DIR = os.path.join(_CAM_ROOT, "ccpp_framework", "capgen")
+_REGISTRY_DIR = os.path.join(_CAM_ROOT, "src", "data")
+_REG_SAMPLES_DIR = os.path.join(_TEST_DIR, "sample_files")
 _INIT_SAMPLES_DIR = os.path.join(_REG_SAMPLES_DIR, "write_init_files")
 _SHARED_DIR = os.path.join(_REG_SAMPLES_DIR, "shared_files")
-_PRE_TMP_DIR = os.path.join(__TEST_DIR, "tmp")
+_PRE_TMP_DIR = os.path.join(_TEST_DIR, "tmp")
 _TMP_DIR = os.path.join(_PRE_TMP_DIR, "write_init_files")
 _SRC_MOD_DIR = os.path.join(_PRE_TMP_DIR, "SourceMods")
-_INC_SEARCH_DIRS = [_SRC_MOD_DIR, __REGISTRY_DIR]
+_INC_SEARCH_DIRS = [_SRC_MOD_DIR, _REGISTRY_DIR]
 
-# Required CCPP control-variable metadata file.  Capgen's
-# _validate_required_control_vars rejects a host that does not declare
-# the required control variables in a type=control table.  No Fortran
-# module backs the table -- control vars are framework-injected at
-# scheme call sites.  Use the production file from src/data so the
-# tests exercise what CAM-SIMA actually ships.  Append this file path
-# to every host_files list passed into capgen().
-_CONTROL_VARS_META = os.path.join(__REGISTRY_DIR, "ccpp_control_vars.meta")
+# CCPP framework-required SIMA control-variable metadata file.
+_CONTROL_VARS_META = os.path.join(_REGISTRY_DIR, "ccpp_control_vars.meta")
 
-__FILE_OPEN = (lambda x: open(x, 'r', encoding='utf-8'))
+_FILE_OPEN = (lambda x: open(x, 'r', encoding='utf-8'))
 
 #Check for all necessary directories:
-if not os.path.exists(__COMPAT_DIR):
+if not os.path.exists(_COMPAT_DIR):
     EMSG = ("Cannot find capgen_compat directory "
-            "(cime_config/capgen_compat) where the flat 'ccpp_capgen.py' / "
+            f"({_COMPAT_DIR}) where the flat 'ccpp_capgen.py' / "
             "'parse_tools.py' / 'metadata_table.py' / 'framework_env.py' / "
             "'ccpp_state_machine.py' / 'fortran_tools.py' shims live.")
     raise ImportError(EMSG)
 
-if not os.path.exists(__CCPP_DIR):
-    EMSG = ("Cannot find CCPP framework directory (ccpp_framework/capgen) "
+if not os.path.exists(_CCPP_DIR):
+    EMSG = (f"Cannot find CCPP framework directory ({_CCPP_DIR}) "
             "where 'ccpp_capgen.py' should be located.")
     raise ImportError(EMSG)
 
-if not os.path.exists(__REGISTRY_DIR):
-    EMSG = "Cannot find registry directory where 'write_init_files.py' should be located."
+if not os.path.exists(_REGISTRY_DIR):
+    EMSG = f"Cannot find registry directory ({_REGISTRY_DIR}) where"
+    EMSG += " 'write_init_files.py' should be located."
     raise ImportError(EMSG)
 
 if not os.path.exists(_REG_SAMPLES_DIR):
-    raise ImportError("Cannot find sample files directory")
+    raise ImportError(f"Cannot find sample files directory: {_REG_SAMPLES_DIR}")
 
 if not os.path.exists(_SHARED_DIR):
-    raise ImportError("Cannot find 'write_init_files' sample files directory")
+    raise ImportError(f"Cannot find 'write_init_files' sample files directory: {_SHARED_DIR}")
 
 # Add capgen compat layer FIRST so the flat-module shims win over
 # any same-name modules that might live elsewhere on the path.
-sys.path.insert(0, __COMPAT_DIR)
+sys.path.insert(0, _COMPAT_DIR)
 # Add capgen itself so the compat shims' internal imports resolve.
-sys.path.append(__CCPP_DIR)
+sys.path.append(_CCPP_DIR)
 
 #Add registry directory to python path to import
 #registry and 'phys_init' code generators:
-sys.path.append(__REGISTRY_DIR)
+sys.path.append(_REGISTRY_DIR)
 
 # pylint: disable=wrong-import-position
 from ccpp_capgen import capgen

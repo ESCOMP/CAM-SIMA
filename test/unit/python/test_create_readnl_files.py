@@ -36,22 +36,23 @@ _SRC_MOD_DIR = os.path.join(_PRE_TMP_DIR, "SourceMods")
 
 #Check for all necessary directories:
 if not os.path.exists(_COMPAT_DIR):
-    EMSG = "Cannot find capgen_compat directory (cime_config/capgen_compat)."
+    EMSG = f"Cannot find capgen_compat directory: {_COMPAT_DIR}."
     raise ImportError(EMSG)
 
 if not os.path.exists(_CCPP_DIR):
-    EMSG = "Cannot find CCPP framework directory (ccpp_framework/capgen)."
+    EMSG = f"Cannot find CCPP framework directory: {_CCPP_DIR}."
     raise ImportError(EMSG)
 
 if not os.path.exists(_CIME_CONFIG_DIR):
-    EMSG = "Cannot find cime_config directory where 'create_readnl_files.py' should be located."
+    EMSG = "Cannot find cime_config directory where 'create_readnl_files.py' should be located:"
+    EMSG += f" {_CIME_CONFIG_DIR}"
     raise ImportError(EMSG)
 
 if not os.path.exists(_XML_SAMPLES_DIR):
-    raise ImportError("Cannot find sample files directory")
+    raise ImportError(f"Cannot find sample files directory: {_XML_SAMPLES_DIR}")
 
 if not os.path.exists(_NL_SAMPLES_DIR):
-    raise ImportError("Cannot find 'namelist_files' sample files directory")
+    raise ImportError(f"Cannot find 'namelist_files' sample files directory: {_NL_SAMPLES_DIR}")
 
 # Add capgen compat layer FIRST so the flat-module shims win.
 sys.path.insert(0, _COMPAT_DIR)
