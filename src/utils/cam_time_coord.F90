@@ -26,7 +26,7 @@ module cam_time_coord
       logical               :: fixed = .false.
       integer               :: fixed_ymd = -HUGE(1)
       integer               :: fixed_tod = -HUGE(1)
-      real(r8)              :: dtime ! time shift in interpolation point (days)
+      real(r8)              :: dtime = 0._r8 ! time shift in interpolation point (days)
       character(len=:), allocatable :: filename
    contains
       procedure :: initialize
@@ -69,6 +69,7 @@ CONTAINS
       integer           :: ref_yr, ref_mon, ref_day, ref_hr
       integer           :: ref_min, ref_sec, tod
       integer           :: varid, ierr
+      character(len=cl) :: errmsg
       real(r8)          :: ref_time
 
       integer,  allocatable       :: dates(:)
@@ -120,12 +121,12 @@ CONTAINS
       call pio_seterrorhandling(fileid, PIO_BCAST_ERROR, oldmethod=err_handling)
 
       call get_dimension(fileid, 'time', this%ntimes)
-      allocate(times_file(this%ntimes), stat=ierr)
-      call check_allocate(ierr, subname, 'times_file')
-      allocate(times_modl(this%ntimes), stat=ierr)
-      call check_allocate(ierr, subname, 'times_modl')
-      allocate(this%times(this%ntimes), stat=ierr)
-      call check_allocate(ierr, subname, 'this%times')
+      allocate(times_file(this%ntimes), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'times_file', errmsg=errmsg)
+      allocate(times_modl(this%ntimes), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'times_modl', errmsg=errmsg)
+      allocate(this%times(this%ntimes), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'this%times', errmsg=errmsg)
 
       ierr =  pio_inq_varid(fileid, 'time', varid)
       use_time = ierr == PIO_NOERR
@@ -203,10 +204,10 @@ CONTAINS
          use_time_bnds = ((ierr == PIO_NOERR) .and. (.not. force_interp))
 
          if (use_time_bnds) then
-            allocate(this%time_bnds(2, this%ntimes), stat=ierr)
-            call check_allocate(ierr, subname, 'this%time_bnds')
-            allocate(time_bnds_file(2, this%ntimes), stat=ierr)
-            call check_allocate(ierr, subname, 'time_bnds_file')
+            allocate(this%time_bnds(2, this%ntimes), stat=ierr, errmsg=errmsg)
+            call check_allocate(ierr, subname, 'this%time_bnds', errmsg=errmsg)
+            allocate(time_bnds_file(2, this%ntimes), stat=ierr, errmsg=errmsg)
+            call check_allocate(ierr, subname, 'time_bnds_file', errmsg=errmsg)
             ierr =  pio_get_var(fileid, varid, time_bnds_file)
             call cam_pio_handle_error(ierr, subname//': Error with get_var time_bnds_file')
             time_bnds_file = time_bnds_file + ref_time
@@ -230,11 +231,11 @@ CONTAINS
       if (adj_times .or. (.not. use_time)) then
 
          ! try using date and datesec
-         allocate(dates(this%ntimes), stat=ierr)
-         call check_allocate(ierr, subname, 'dates')
+         allocate(dates(this%ntimes), stat=ierr, errmsg=errmsg)
+         call check_allocate(ierr, subname, 'dates', errmsg=errmsg)
 
-         allocate(datesecs(this%ntimes), stat=ierr)
-         call check_allocate(ierr, subname, 'datesecs')
+         allocate(datesecs(this%ntimes), stat=ierr, errmsg=errmsg)
+         call check_allocate(ierr, subname, 'datesecs', errmsg=errmsg)
 
          ierr = pio_inq_varid(fileid, 'date', varid)
          if (ierr /= PIO_NOERR) then
@@ -353,7 +354,8 @@ CONTAINS
       class(time_coordinate), intent(inout) :: this
       class(time_coordinate), intent(in) :: obj
 
-      integer :: ierr
+      integer           :: ierr
+      character(len=cl) :: errmsg
 
       call this%destroy()
 
@@ -361,15 +363,19 @@ CONTAINS
       this%fixed  = obj%fixed
       this%fixed_ymd = obj%fixed_ymd
       this%fixed_tod = obj%fixed_tod
+      this%wghts  = obj%wghts
+      this%indxs  = obj%indxs
+      this%time_interp = obj%time_interp
+      this%dtime  = obj%dtime
 
-      allocate (this%times(this%ntimes), stat=ierr)
-      call check_allocate(ierr, 'copy', 'this%times', file=__FILE__, line=__LINE__)
+      allocate (this%times(this%ntimes), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, 'copy', 'this%times', file=__FILE__, line=__LINE__, errmsg=errmsg)
       this%times = obj%times
 
       if (allocated(obj%time_bnds)) then
-         allocate(this%time_bnds(2, this%ntimes), stat=ierr)
+         allocate(this%time_bnds(2, this%ntimes), stat=ierr, errmsg=errmsg)
          call check_allocate(ierr, 'copy', 'this%time_bnds',                  &
-              file=__FILE__, line=__LINE__)
+              file=__FILE__, line=__LINE__, errmsg=errmsg)
          this%time_bnds = obj%time_bnds
       end if
       this%filename = obj%filename
@@ -481,7 +487,7 @@ CONTAINS
    !-----------------------------------------------------------------------
    real(r8) function get_model_time() result(time)
 
-      integer yr, mon, day, ncsec  ! components of a date
+      integer :: yr, mon, day, ncsec  ! components of a date
 
       call get_curr_date(yr, mon, day, ncsec)
 
