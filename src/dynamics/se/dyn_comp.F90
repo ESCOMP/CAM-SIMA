@@ -106,6 +106,7 @@ subroutine dyn_readnl(NLFileName)
 
    ! Local variables
    integer                      :: unitn, ierr,k
+   character(len=cl)            :: io_errmsg
 
    ! SE Namelist variables
    integer                      :: se_fine_ne
@@ -150,7 +151,6 @@ subroutine dyn_readnl(NLFileName)
    real(r8)                     :: se_molecular_diff
    integer                      :: se_pgf_formulation
    integer                      :: se_dribble_in_rsplit_loop
-   character(len=cl)            :: io_errmsg
 
    namelist /dyn_se_nl/            &
       se_fine_ne,                  & ! For refined meshes
@@ -213,12 +213,12 @@ subroutine dyn_readnl(NLFileName)
    call MPI_barrier(mpicom, ierr)
    if (masterproc) then
       write(iulog, *) "dyn_readnl: reading dyn_se_nl namelist..."
-      open( newunit=unitn, file=trim(NLFileName), action='read', status='old' )
+      open(newunit=unitn, action='read', file=trim(NLFileName), status='old')
       call find_group_name(unitn, 'dyn_se_nl', status=ierr)
       if (ierr == 0) then
          read(unitn, dyn_se_nl, iostat=ierr, iomsg=io_errmsg)
          if (ierr /= 0) then
-            call endrun('dyn_readnl: ERROR reading dyn_se_nl namelist, error = '//trim(io_errmsg))
+            call endrun('dyn_readnl: ERROR reading dyn_se_nl namelist: '//trim(io_errmsg))
          end if
       end if
       close(unitn)
@@ -407,10 +407,10 @@ subroutine dyn_readnl(NLFileName)
       ! se_nu<0 then coefficients are set automatically in module global_norms_mod
       !
       if (se_nu_div>0) then
-         write(iulog, '(a,e9.2)') 'dyn_readnl: se_nu                       = ',se_nu
+        write(iulog, '(a,e9.2)') 'dyn_readnl: se_nu                       = ',se_nu
       end if
       if (se_nu_div>0) then
-         write(iulog, '(a,e9.2)') 'dyn_readnl: se_nu_div                   = ',se_nu_div
+        write(iulog, '(a,e9.2)') 'dyn_readnl: se_nu_div                   = ',se_nu_div
       end if
       if (se_nu_p>0) then
         write(iulog, '(a,e9.2)') 'dyn_readnl: se_nu_p                     = ',se_nu_p
@@ -476,7 +476,7 @@ subroutine dyn_readnl(NLFileName)
    contains
    !---------------------------------------------------------------------------
 
-      integer function set_vert_remap( remap_T, remap_alg ) result(vert_remap)
+      function set_vert_remap(remap_T, remap_alg) result(remap_opt)
 
          use cam_abortutils, only: endrun
          use cam_logfile,    only: iulog
@@ -485,6 +485,7 @@ subroutine dyn_readnl(NLFileName)
 
          character(len=*), intent(in) :: remap_T    ! scheme for remapping temperature
          character(len=*), intent(in) :: remap_alg  ! remapping algorithm
+         integer                      :: remap_opt  ! remap algorithm index
 
          ! check valid remap_T values:
          if (remap_T /= 'thermal_energy_over_P' .and. remap_T /= 'Tv_over_logP') then
@@ -494,34 +495,34 @@ subroutine dyn_readnl(NLFileName)
 
          select case (remap_alg)
          case ('PPM_bc_mirror')
-            vert_remap = 1
+            remap_opt = 1
          case ('PPM_bc_PCoM')
-            vert_remap = 2
+            remap_opt = 2
          case ('PPM_bc_linear_extrapolation')
-            vert_remap = 10
+            remap_opt = 10
          case ('FV3_PPM')
             if (remap_T == 'thermal_energy_over_P') then
-               vert_remap = -4
+               remap_opt = -4
             else
-               vert_remap = -40
+               remap_opt = -40
             end if
          case ('FV3_CS')
             if (remap_T == 'thermal_energy_over_P') then
-               vert_remap = -9
+               remap_opt = -9
             else
-               vert_remap = -90
+               remap_opt = -90
             end if
          case ('FV3_CS_2dz_filter')
             if (remap_T == 'thermal_energy_over_P') then
-               vert_remap = -10
+               remap_opt = -10
             else
-               vert_remap = -100
+               remap_opt = -100
             end if
          case ('FV3_non_monotone_CS_2dz_filter')
             if (remap_T == 'thermal_energy_over_P') then
-               vert_remap = -11
+               remap_opt = -11
             else
-               vert_remap = -110
+               remap_opt = -110
             end if
          case default
             write(iulog,*)'set_vert_remap: invalid remap_alg= ',trim(remap_alg)
@@ -557,7 +558,7 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
    !use cam_history,        only: register_vector_field
    use gravity_waves_sources, only: gws_init
    use cam_thermo_formula, only: energy_formula_dycore, ENERGY_FORMULA_DYCORE_SE
-   use physics_types,      only: dycore_energy_consistency_adjust
+   use physics_types,      only: do_dycore_energy_consistency_adjust
    use phys_vars_init_check, only: mark_as_initialized
 
    !SE dycore:
@@ -585,7 +586,8 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
    ! Local variables
    integer             :: nets, nete, ie, k, kmol_end, mfound
    real(r8), parameter :: Tinit = 300.0_r8
-   real(r8)            :: press(1), ptop, tref,z(1)
+   real(r8)            :: press(1), z(1)
+   real(r8)            :: ptop, tref
 
    type(hybrid_t)      :: hybrid
 
@@ -596,8 +598,8 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
 
    ! variables for initializing energy and axial angular momentum diagnostics
    integer, parameter                         :: num_stages = 14
-   character (len = 4), dimension(num_stages), parameter :: stage         = ["dED","dAF","dBD","dBL","dAL","dAD","dAR","dBF","dBH","dCH","dAH","dBS","dAS","p2d"]
-   character (len = 70),dimension(num_stages), parameter :: stage_txt = [&
+   character (len = 4),  parameter :: stage(num_stages)     = ["dED","dAF","dBD","dBL","dAL","dAD","dAR","dBF","dBH","dCH","dAH","dBS","dAS","p2d"]
+   character (len = 70), parameter :: stage_txt(num_stages) = [&
       " end of previous dynamics                           ",& !dED
       " from previous remapping or state passed to dynamics",& !dAF - state in beginning of nsplit loop
       " state after applying CAM forcing                   ",& !dBD - state after applyCAMforcing
@@ -630,7 +632,7 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
 
    ! Dynamical core energy is not consistent with CAM physics and requires
    ! temperature and temperature tendency adjustment at end of physics.
-   dycore_energy_consistency_adjust = .true.
+   do_dycore_energy_consistency_adjust = .true.
    call mark_as_initialized("flag_for_dycore_energy_consistency_adjustment")
 
    ! Set name of dycore in runtime object
@@ -705,12 +707,12 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
        thermodynamic_active_species_idx_dycore(m) = m
        ! kord_tr_cslam is in CSLAM tracer index space (1:ntrac), so map this
        ! species constituent index into it instead of indexing it directly.
-       trac_loop: do mfound = 1, ntrac
+       find_cslam_idx: do mfound = 1, ntrac
          if (advected_constituent_index(mfound) == thermodynamic_active_species_idx(m)) then
            kord_tr_cslam(mfound) = vert_remap_uvTq_alg
-           exit trac_loop
+           exit find_cslam_idx
          end if
-       end do trac_loop
+       end do find_cslam_idx
        kord_tr(m)                                 = vert_remap_uvTq_alg
        cnst_name_gll    (m)                       = const_name    (thermodynamic_active_species_idx(m))
        cnst_longname_gll(m)                       = const_longname(thermodynamic_active_species_idx(m))
@@ -720,7 +722,7 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
        ! if not running with CSLAM then the condensate-loading water tracers are not necessarily
        ! indexed contiguously (are indexed as in physics)
        !
-       if (m <= thermodynamic_active_species_num) then
+       if (m<=thermodynamic_active_species_num) then
          thermodynamic_active_species_idx_dycore(m) = thermodynamic_active_species_idx(m)
          kord_tr(thermodynamic_active_species_idx_dycore(m)) = vert_remap_uvTq_alg
        end if
@@ -782,7 +784,7 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
 #ifdef scam
      if (use_iop .and. masterproc) then
        call setiopupdate_init()
-       call readiopdata( hvcoord%hyam, hvcoord%hybm, hvcoord%hyai, hvcoord%hybi, hvcoord%ps0 )
+       call readiopdata(hvcoord%hyam, hvcoord%hybm, hvcoord%hyai, hvcoord%hybi, hvcoord%ps0)
        call scm_setinitial(dyn_in%elem)
      end if
      call clean_iodesc
@@ -999,7 +1001,7 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
 ! add_default.
 #if 0
    call phys_getopts(history_budget_out=history_budget, history_budget_histfile_num_out=budget_hfile_num)
-   if ( history_budget ) then
+   if (history_budget) then
       call const_get_index('water_vapor_mixing_ratio_wrt_moist_air_and_condensed_water', ixq)
       call const_get_index('cloud_liquid_water_mixing_ratio_wrt_moist_air_and_condensed_water',  &
            ixcldliq)
@@ -1011,8 +1013,8 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
 #endif
 
   ! constituent indices for waccm-x
-  if ( cam_runtime_opts%waccmx_option() == 'ionosphere' .or. &
-       cam_runtime_opts%waccmx_option() == 'neutral' ) then
+  if (cam_runtime_opts%waccmx_option() == 'ionosphere' .or. &
+       cam_runtime_opts%waccmx_option() == 'neutral') then
      call const_get_index('atomic_oxygen_mixing_ratio_wrt_total_mass',  ixo)
      call const_get_index('oxygen_mixing_ratio_wrt_total_mass', ixo2)
      call const_get_index('atomic_hydrogen_mixing_ratio_wrt_total_mass',  ixh)
@@ -1073,7 +1075,7 @@ subroutine dyn_init(cam_runtime_opts, dyn_in, dyn_out)
 ! via labels in history_add_field?). For now, just comment out all references to
 ! add_default.
 #if 0
-   if ( history_budget ) then
+   if (history_budget) then
       call cnst_get_ind('CLDLIQ', ixcldliq)
       call cnst_get_ind('CLDICE', ixcldice)
       call add_default(tottnam(       1), budget_hfile_num, ' ')
@@ -1160,8 +1162,8 @@ subroutine dyn_run(dyn_state)
    real(r8) :: dtime
    real(r8) :: rec2dt, pdel
 
-   real(r8), allocatable, dimension(:,:,:) :: ps_before
-   real(r8), allocatable, dimension(:,:,:) :: abs_ps_tend
+   real(r8), allocatable :: ps_before(:,:,:)
+   real(r8), allocatable :: abs_ps_tend(:,:,:)
    real (kind=r8)                          :: omega_cn(2,nelemd) !min and max of vertical Courant number
    integer                                 :: nets_in,nete_in
 
@@ -1413,7 +1415,7 @@ subroutine read_inidat(dyn_in)
    real(r8), allocatable            :: factor_array(:,:,:,:) ! (np,np,nlev,nelemd)
    logical,  allocatable            :: pmask(:)           ! (npsq*nelemd) unique grid vals
 
-   character(len=max_hcoordname_len):: grid_name
+   character(len=max_hcoordname_len) :: grid_name
    real(r8), allocatable            :: latvals(:),latvals_phys(:)
    real(r8), allocatable            :: lonvals(:),lonvals_phys(:)
    real(r8), pointer                :: latvals_deg(:)
@@ -1448,7 +1450,8 @@ subroutine read_inidat(dyn_in)
    real(r8), allocatable            :: inv_dp_darea_fvm(:,:,:)
    real(r8)                         :: min_val, max_val
 
-   real(r8)                         :: dp_tmp, pstmp(np,np)
+   real(r8)                         :: dp_tmp
+   real(r8)                         :: pstmp(np,np)
 
    ! Variables for analytic initial conditions
    integer,  allocatable            :: glob_ind(:)
@@ -1632,7 +1635,7 @@ subroutine read_inidat(dyn_in)
       if (dyn_field_exists(fh_ini, trim(fieldname), required=.false.)) then
          inic_wet = .true.
          call read_dyn_var(trim(fieldname), fh_ini, dimname, dbuf2)
-      elseif (dyn_field_exists(fh_ini, trim(fieldname2), required=.false.)) then
+      else if (dyn_field_exists(fh_ini, trim(fieldname2), required=.false.)) then
          inic_wet = .false.
          call read_dyn_var(trim(fieldname2), fh_ini, dimname, dbuf2)
       else
@@ -1775,28 +1778,28 @@ subroutine read_inidat(dyn_in)
 
       ! Find input name array index to extract correct input names:
       const_ic_names_idx = -1
-      phys_var_loop: do k=1, phys_var_num
+      find_ic_names_idx: do k=1, phys_var_num
          if(trim(phys_var_stdnames(k)) == trim(std_name)) then
             const_ic_names_idx = k
-            exit phys_var_loop
+            exit find_ic_names_idx
          end if
-      end do phys_var_loop
+      end do find_ic_names_idx
 
       ! Initialize IC name array with the constituent standard name
       const_ic_name(m_cnst) = trim(std_name)
       if (const_ic_names_idx > 0) then
          ! Scan the IC file variables for the first name in the registry IC names list.
          ! If none are found, then the standard name is the default:
-         input_var_loop: do k = 1, size(input_var_names, 1)
+         scan_ic_names: do k = 1, size(input_var_names, 1)
             ! Unused name slots are blank-padded:
             if (len_trim(input_var_names(k, const_ic_names_idx)) == 0) then
-               exit input_var_loop
+               exit scan_ic_names
             end if
             if (dyn_field_exists(fh_ini, trim(input_var_names(k, const_ic_names_idx)), required=.false.)) then
                const_ic_name(m_cnst) = input_var_names(k, const_ic_names_idx)
-               exit input_var_loop
+               exit scan_ic_names
             end if
-         end do input_var_loop
+         end do scan_ic_names
       end if
    end do
    !-------------
@@ -1877,7 +1880,7 @@ subroutine read_inidat(dyn_in)
    ! once we've read or initialized all the fields we do a boundary exchange to
    ! update the redundent columns in the dynamics
    if(iam < par%nprocs) then
-      call initEdgeBuffer(par, edge, elem, (3+num_advected)*nlev + 2 )
+      call initEdgeBuffer(par, edge, elem, (3+num_advected)*nlev + 2)
    end if
    do ie = 1, nelemd
       kptr = 0
@@ -2218,7 +2221,7 @@ subroutine set_phis(dyn_in)
 
    character(len=max_fieldname_len) :: fieldname
    character(len=max_fieldname_len) :: fieldname_gll
-   character(len=max_hcoordname_len):: grid_name
+   character(len=max_hcoordname_len) :: grid_name
    integer                          :: dims(2)
    integer                          :: dyn_cols
    integer                          :: ncol_did
@@ -2553,7 +2556,7 @@ end subroutine check_file_layout
 
 !========================================================================================
 
-logical function dyn_field_exists(fh, fieldname, required) result(field_exists)
+function dyn_field_exists(fh, fieldname, required) result(field_exists)
 
    use pio,            only: var_desc_t, PIO_inq_varid
    use pio,            only: file_desc_t, PIO_NOERR
@@ -2562,6 +2565,7 @@ logical function dyn_field_exists(fh, fieldname, required) result(field_exists)
    type(file_desc_t), intent(in) :: fh
    character(len=*),  intent(in) :: fieldname
    logical, optional, intent(in) :: required
+   logical                       :: field_exists
 
    ! Local variables
    logical                  :: found

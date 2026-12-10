@@ -402,7 +402,7 @@
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0</initial_value>
     </variable>
-    <variable local_name="dycore_energy_consistency_adjust"
+    <variable local_name="do_dycore_energy_consistency_adjust"
               standard_name="flag_for_dycore_energy_consistency_adjustment"
               units="flag" type="logical">
       <long_name>flag indicating if dynamical core energy is not consistent with CAM physics and to perform adjustment of temperature and temperature tendency</long_name>
@@ -526,6 +526,7 @@
       <long_name>current timestep number</long_name>
       <initial_value>0</initial_value>
     </variable>
+
     <!-- Date and time variables -->
     <variable local_name="calday"
               standard_name="fractional_calendar_days_on_end_of_current_timestep"
@@ -557,19 +558,7 @@
               units="s" type = "integer">
       <long_name>number of seconds until next shortwave radiation timestep</long_name>
     </variable>
-    <!-- Error handling variables -->
-    <variable local_name="errcode"
-              standard_name="ccpp_error_code"
-              units="1" type="integer">
-      <long_name>ccpp error code</long_name>
-      <initial_value>0</initial_value>
-    </variable>
-    <variable local_name="errmsg"
-              standard_name="ccpp_error_message"
-              units="none" type="character" kind="len=512">
-      <long_name>ccpp error message</long_name>
-      <initial_value>''</initial_value>
-    </variable>
+
     <!-- SIMA History (diagnostic output) variables -->
     <variable local_name="fillvalue"
               standard_name="fill_value_for_diagnostic_output"
@@ -578,6 +567,7 @@
       <long_name>Fill value for diagnostic/history outputs</long_name>
       <initial_value>1.e36_kind_phys</initial_value>
     </variable>
+
     <!-- Composition-dependent Variables -->
     <variable local_name="cpairv"
               standard_name="composition_dependent_specific_heat_of_dry_air_at_constant_pressure"
@@ -2185,6 +2175,7 @@
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_RNDST</ic_file_input_names>
     </variable>
+
     <!-- Zhang McFarlane (ZM) Variables -->
     <variable local_name="ql"
               standard_name="in_cloud_water_vapor_mixing_ratio_wrt_moist_air_and_condensed_water_due_to_deep_convection"
@@ -2467,6 +2458,7 @@
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>QRL pbuf_QRL</ic_file_input_names>
     </variable>
+
     <!-- Net radiative flux profiles for persistence across timesteps (including those without radiation) -->
     <variable local_name="fns"
               standard_name="shortwave_net_radiative_flux"

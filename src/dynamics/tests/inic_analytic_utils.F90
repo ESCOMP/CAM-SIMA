@@ -30,11 +30,11 @@ module inic_analytic_utils
 CONTAINS
 !==============================================================================
 
-  logical function analytic_ic_active()
+  pure logical function analytic_ic_active()
     analytic_ic_active = (trim(analytic_ic_type) /= 'none')
   end function analytic_ic_active
 
-  logical function analytic_ic_is_moist()
+  pure logical function analytic_ic_is_moist()
     analytic_ic_is_moist = moist
   end function analytic_ic_is_moist
 
