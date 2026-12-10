@@ -33,7 +33,7 @@ contains
       use spmd_utils,                only: masterproc
       use shr_kind_mod,              only: SHR_KIND_CS, SHR_KIND_CL, SHR_KIND_CX
       use physics_data,              only: read_field, find_input_name_idx, no_exist_idx, init_mark_idx, prot_no_init_idx, const_idx
-      use physics_data,              only: read_constituent_dimensioned_field
+      use physics_data,              only: read_constituent_dimensioned_field, read_indexed_dimensioned_field
       use cam_ccpp_cap,              only: ccpp_physics_suite_variables, ccpp_constituents_array, ccpp_model_const_properties
       use ccpp_kinds,                only: kind_phys
       use string_utils,              only: to_lower, to_upper
@@ -41,7 +41,7 @@ contains
       use cam_constituents,          only: const_is_initialized
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
       use cam_logfile,               only: iulog
-      use physics_types_bad_vertdim, only: band_no, slp, theta
+      use physics_types_bad_vertdim, only: band_no, slp, slp_pairs, theta
 
       ! Dummy arguments
       type(file_desc_t),          intent(inout) :: file
@@ -151,7 +151,12 @@ contains
                         call read_field(file, 'potential_temperature', input_var_names(:,name_idx), 'lev', timestep, theta)
 
                      case ('air_pressure_at_sea_level')
-                        call endrun('Cannot read slp from file'//', slp has unsupported dimension, band_number (dimension 2).')
+                        call read_indexed_dimensioned_field(file, 'air_pressure_at_sea_level', input_var_names(:,name_idx), timestep, slp)
+
+                     case ('air_pressure_at_sea_level_per_band_pair')
+                        call &
+                            endrun('Cannot read slp_pairs from file'// &
+                            ', slp_pairs has unsupported dimensions, band_number (dimension 2) and band_number (dimension 3).')
 
                      case ('band_number')
                         call endrun('Cannot read band_no from file'//', band_no has no horizontal dimension; band_no is a protected variable')
@@ -241,7 +246,7 @@ contains
       use cam_abortutils,            only: endrun
       use shr_kind_mod,              only: SHR_KIND_CS, SHR_KIND_CL, SHR_KIND_CX
       use physics_data,              only: check_field, find_input_name_idx, no_exist_idx, init_mark_idx, prot_no_init_idx, const_idx
-      use physics_data,              only: flush_check_field_verbose
+      use physics_data,              only: check_constituent_dimensioned_field, flush_check_field_verbose
       use cam_ccpp_cap,              only: ccpp_physics_suite_variables, ccpp_constituents_array, ccpp_model_const_properties
       use cam_constituents,          only: const_get_index
       use ccpp_kinds,                only: kind_phys
@@ -318,10 +323,11 @@ contains
       end if
       allocate(file)
       call cam_pio_openfile(file, ncdata_check_loc, pio_nowrite, log_info=.false.)
+      const_props => ccpp_model_const_properties()
       ! Loop over CCPP physics/chemistry suites:
       do suite_idx = 1, size(suite_names, 1)
 
-         ! Search for all needed CCPP input variables, so that they can be read from input file if need be:
+         ! Query CCPP output variables modified by the suite for comparison against the check file:
             call ccpp_physics_suite_variables(suite_names(suite_idx), ccpp_required_data, errmsg, errflg, input_vars=.false., output_vars=.true.)
 
          ! Loop over all required variables as specified by CCPP suite:
@@ -370,7 +376,6 @@ contains
 
       ! Check constituent variables
       field_data_ptr => ccpp_constituents_array()
-      const_props => ccpp_model_const_properties()
 
       do constituent_idx = 1, size(const_props)
          ! Check if constituent standard name in registered SIMA standard names list:

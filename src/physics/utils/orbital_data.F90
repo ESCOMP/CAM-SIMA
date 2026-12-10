@@ -44,14 +44,15 @@ contains
     integer, intent(in) :: number_of_columns
 
     integer :: error_code
+    character(len=256) :: errmsg
     character(len=*), parameter :: subroutine_name = &
         trim(module_name)//':(orbital_data_init)'
    
     allocate(solar_zenith_angle(number_of_columns), source=FILL_R8, &
-             stat=error_code)
+             stat=error_code, errmsg=errmsg)
     call check_allocate(error_code, subroutine_name, &
                         'solar_zenith_angle(number_of_columns)', &
-                        file=__FILE__, line=__LINE__)
+                        file=__FILE__, line=__LINE__, errmsg=errmsg)
    
   end subroutine orbital_data_init
 
@@ -85,8 +86,10 @@ contains
    
     ! Compute the solar zenith angle [radians]
     do i = 1, size(latitudes)
-      solar_zenith_angle(i) = acos(shr_orb_cosz(calendar_day, latitudes(i), &
-                                                longitudes(i), solar_declination))
+      ! Clamp to [-1,1] so roundoff in the cosine cannot make acos return NaN
+      solar_zenith_angle(i) = acos(max(-1.0_kind_phys, min(1.0_kind_phys, &
+                                   shr_orb_cosz(calendar_day, latitudes(i), &
+                                                longitudes(i), solar_declination))))
     end do
 
     ! Compute the cosine of solar zenith angle for radiation [radians]
