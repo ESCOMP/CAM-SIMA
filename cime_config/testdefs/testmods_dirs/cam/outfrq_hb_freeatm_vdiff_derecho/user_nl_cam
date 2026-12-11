@@ -1,9 +1,8 @@
 ! CAM7 FHISTC_LTso snapshot:
 ncdata = '/glade/campaign/cesm/amwg/soft_eng/sima_baselines/cam_sima_test_snapshots/cam_ne3pg3_fhistc_ltso_vertical_diffusion_hb_free_atm_snapshot_derecho_gnu_before_c20260604.nc'
 ncdata_check = '/glade/campaign/cesm/amwg/soft_eng/sima_baselines/cam_sima_test_snapshots/cam_ne3pg3_fhistc_ltso_vertical_diffusion_hb_free_atm_snapshot_derecho_gnu_after_c20260604.nc'
+
 ncdata_check_err = .true.
-! dry_static_energy / geopotential heights carry <= 5e-16 roundoff vs the
-! c20260604 pair; gate above it like the other vdiff snapshot tests.
 min_difference = 2e-15
 pver = 58
 
