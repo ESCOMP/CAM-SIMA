@@ -1157,6 +1157,65 @@ class AtmInParamGenTestRoutine(unittest.TestCase):
         #Remove temporary user_nl_cam file
         os.remove("user_nl_tmp")
 
+    #+++++++++++++++++++++++++++++++++++++++++++++++++
+
+    def test_write_groups_filter(self):
+
+        """
+        Check that AtmInParamGen.write can filter output by namelist
+        group (used to split drv_flds_in groups out of atm_in) and
+        respects user_nl_cam overrides on those groups.
+        """
+
+        fcase = FakeCase()
+        xml_test_fil = os.path.join(_SAMPLES_DIR, "test_simple_nml_def.xml")
+        drv_flds_xml = os.path.join(_CAM_ROOT_DIR, "src", "cpl", "nuopc",
+                                    "namelist_definition_drv_flds.xml")
+        atm_in_expected = os.path.join(_SAMPLES_DIR, "test_simple_atm_in")
+
+        pg_test = AtmInParamGen.from_namelist_xml(xml_test_fil)
+        pg_drv = AtmInParamGen.from_namelist_xml(drv_flds_xml)
+        pg_test.append_atm_in_pg(pg_drv)
+        pg_test.reduce_atm_in(fcase, {})
+
+        drv_output = os.path.join(_TMP_DIR, "test_drv_flds_in")
+        atm_output = os.path.join(_TMP_DIR, "test_filtered_atm_in")
+
+        pg_test.write(drv_output, groups=("lightning_coupling_nl",))
+        pg_test.write(atm_output,
+                      groups=[grp for grp in pg_test.data
+                              if grp != "lightning_coupling_nl"])
+
+        with open(drv_output, "r", encoding="utf-8") as drv_fil:
+            self.assertEqual(
+                drv_fil.read(),
+                "&lightning_coupling_nl\n"
+                "    atm_provides_lightning = .false.\n"
+                "/\n\n",
+            )
+
+        amsg = f"{atm_output} does not match {atm_in_expected}"
+        self.assertTrue(filecmp.cmp(atm_output, atm_in_expected, shallow=False),
+                        msg=amsg)
+
+        # Verify user_nl_cam override applies to drv_flds_in group:
+        pg_override = AtmInParamGen.from_namelist_xml(drv_flds_xml)
+        user_nl_tmp = os.path.join(_TMP_DIR, "user_nl_drv_flds")
+        with open(user_nl_tmp, "w", encoding="utf-8") as nl_file:
+            nl_file.write("atm_provides_lightning = .true.\n")
+        pg_override.append_user_nl_file(user_nl_tmp)
+        pg_override.reduce_atm_in(fcase, {})
+        pg_override.write(drv_output, groups=("lightning_coupling_nl",))
+        os.remove(user_nl_tmp)
+
+        with open(drv_output, "r", encoding="utf-8") as drv_fil:
+            self.assertEqual(
+                drv_fil.read(),
+                "&lightning_coupling_nl\n"
+                "    atm_provides_lightning = .true.\n"
+                "/\n\n",
+            )
+
 #################################################
 #Run unit tests if this script is called directly
 #################################################

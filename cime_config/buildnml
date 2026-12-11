@@ -43,6 +43,10 @@ from atm_musica_config import MUSICA_CCPP_SCHEME_NAME, MUSICA_CONFIG_DIR_NAME
 # Open CIME case log:
 _LOGGER = logging.getLogger(__name__)
 
+# Namelist groups written to drv_flds_in rather than atm_in
+# (see src/cpl/nuopc/namelist_definition_drv_flds.xml):
+_DRV_FLDS_IN_GROUPS = ("lightning_coupling_nl",)
+
 #################
 #HELPER FUNCTIONS
 #################
@@ -366,8 +370,18 @@ def buildnml(case, caseroot, compname):
         # Change namelist file name depending on instance:
         namelist_file += inst_string
 
+        # Write coupler-read groups into drv_flds_in (instance-independent):
+        drv_flds_groups = [grp for grp in _DRV_FLDS_IN_GROUPS
+                           if grp in pg_atm.data]
+        if drv_flds_groups:
+            pg_atm.write(os.path.join(rundir, "drv_flds_in"),
+                         groups=drv_flds_groups)
+        # End if
+
         # Create CAM namelist using CIME's nmlgen routine:
-        pg_atm.write(namelist_file)
+        pg_atm.write(namelist_file,
+                     groups=[grp for grp in pg_atm.data
+                             if grp not in _DRV_FLDS_IN_GROUPS])
 
         # Add history namelists to atm_in
         hist_configs = HistoryConfig(filename=user_nl_file, logger=_LOGGER)
