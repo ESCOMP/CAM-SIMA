@@ -231,6 +231,9 @@ def buildnml(case, caseroot, compname):
     for pg_obj in pg_atm_list[1:]:
         pg_atm.append_atm_in_pg(pg_obj)
 
+    # Sorted so drv_flds_in group order is deterministic across runs.
+    drv_flds_groups = sorted(drv_flds_in_groups)
+
     #------------------------
     # Loop over all instances:
     #------------------------
@@ -380,8 +383,6 @@ def buildnml(case, caseroot, compname):
         # Write coupler-read groups into drv_flds_in under Buildconf/camconf.
         # CMEPS buildnml runs after all component buildnmls and merges each
         # Buildconf/<comp>conf/drv_flds_in into the final rundir file.
-        drv_flds_groups = [grp for grp in sorted(drv_flds_in_groups)
-                           if grp in pg_atm.data]
         if drv_flds_groups:
             drv_flds_vals = {grp: {var: pg_atm.data[grp][var]["values"]
                                    for var in pg_atm.data[grp]}
