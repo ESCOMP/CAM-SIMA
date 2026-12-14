@@ -246,6 +246,10 @@ def buildnml(case, caseroot, compname):
     # Convert instance number to integer:
     ninst = int(ninst_atm)
 
+    # Resolved drv_flds_in values from the previously processed instance.
+    # All instances share the single drv_flds_in file, so they must agree.
+    drv_flds_prev_vals = None
+
     for inst_counter in range(1, ninst+1):
 
         #----------------------
@@ -373,11 +377,39 @@ def buildnml(case, caseroot, compname):
         # Change namelist file name depending on instance:
         namelist_file += inst_string
 
-        # Write coupler-read groups into drv_flds_in (instance-independent):
+        # Write coupler-read groups into drv_flds_in under Buildconf/camconf.
+        # CMEPS buildnml runs after all component buildnmls and merges each
+        # Buildconf/<comp>conf/drv_flds_in into the final rundir file.
         drv_flds_groups = [grp for grp in sorted(drv_flds_in_groups)
                            if grp in pg_atm.data]
         if drv_flds_groups:
-            pg_atm.write(os.path.join(rundir, "drv_flds_in"),
+            drv_flds_vals = {grp: {var: pg_atm.data[grp][var]["values"]
+                                   for var in pg_atm.data[grp]}
+                             for grp in drv_flds_groups}
+
+            # Per-instance differences cannot work as drv_flds_in has no
+            # instance suffix, guard against this:
+            if drv_flds_prev_vals is not None and \
+               drv_flds_vals != drv_flds_prev_vals:
+                diff_list = []
+                for grp in drv_flds_groups:
+                    for var, val in drv_flds_vals[grp].items():
+                        prev_val = drv_flds_prev_vals.get(grp, {}).get(var)
+                        if val != prev_val:
+                            diff_list.append(f" &{grp} {var}:"
+                                             f" '{prev_val}' vs '{val}'")
+                        # End if
+                    # End for
+                # End for
+                emsg = "drv_flds_in settings must be the same for all"
+                emsg += " atmosphere instances, but user_nl_cam"
+                emsg += f"_{inst_counter:04d} changes:\n"
+                emsg += "\n".join(diff_list)
+                raise CamBuildnmlError(emsg)
+            # End if
+            drv_flds_prev_vals = drv_flds_vals
+
+            pg_atm.write(os.path.join(confdir, "drv_flds_in"),
                          groups=drv_flds_groups)
         # End if
 
