@@ -1175,16 +1175,19 @@ class AtmInParamGenTestRoutine(unittest.TestCase):
 
         pg_test = AtmInParamGen.from_namelist_xml(xml_test_fil)
         pg_drv = AtmInParamGen.from_namelist_xml(drv_flds_xml)
+        drv_groups = set(pg_drv.data.keys())
+        self.assertIn("lightning_coupling_nl", drv_groups)
+
         pg_test.append_atm_in_pg(pg_drv)
         pg_test.reduce_atm_in(fcase, {})
 
         drv_output = os.path.join(_TMP_DIR, "test_drv_flds_in")
         atm_output = os.path.join(_TMP_DIR, "test_filtered_atm_in")
 
-        pg_test.write(drv_output, groups=("lightning_coupling_nl",))
+        pg_test.write(drv_output, groups=drv_groups)
         pg_test.write(atm_output,
                       groups=[grp for grp in pg_test.data
-                              if grp != "lightning_coupling_nl"])
+                              if grp not in drv_groups])
 
         with open(drv_output, "r", encoding="utf-8") as drv_fil:
             self.assertEqual(

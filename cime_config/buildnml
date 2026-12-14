@@ -43,9 +43,8 @@ from atm_musica_config import MUSICA_CCPP_SCHEME_NAME, MUSICA_CONFIG_DIR_NAME
 # Open CIME case log:
 _LOGGER = logging.getLogger(__name__)
 
-# Namelist groups written to drv_flds_in rather than atm_in
-# (see src/cpl/nuopc/namelist_definition_drv_flds.xml):
-_DRV_FLDS_IN_GROUPS = ("lightning_coupling_nl",)
+# Namelist definition file whose groups are written to drv_flds_in rather than atm_in:
+_DRV_FLDS_NML_DEF_FILE = "namelist_definition_drv_flds.xml"
 
 #################
 #HELPER FUNCTIONS
@@ -214,9 +213,13 @@ def buildnml(case, caseroot, compname):
     #--------------------------
 
     pg_atm_list = []
+    drv_flds_in_groups = set()
 
-    for xml_fil in xml_nml_dict.values():
+    for xml_name, xml_fil in xml_nml_dict.items():
         pg_obj = AtmInParamGen.from_namelist_xml(xml_fil)
+        if xml_name == _DRV_FLDS_NML_DEF_FILE:
+            drv_flds_in_groups.update(pg_obj.data.keys())
+        # End if
         pg_atm_list.append(pg_obj)
 
     #--------------------------------------
@@ -371,7 +374,7 @@ def buildnml(case, caseroot, compname):
         namelist_file += inst_string
 
         # Write coupler-read groups into drv_flds_in (instance-independent):
-        drv_flds_groups = [grp for grp in _DRV_FLDS_IN_GROUPS
+        drv_flds_groups = [grp for grp in sorted(drv_flds_in_groups)
                            if grp in pg_atm.data]
         if drv_flds_groups:
             pg_atm.write(os.path.join(rundir, "drv_flds_in"),
@@ -381,7 +384,7 @@ def buildnml(case, caseroot, compname):
         # Create CAM namelist using CIME's nmlgen routine:
         pg_atm.write(namelist_file,
                      groups=[grp for grp in pg_atm.data
-                             if grp not in _DRV_FLDS_IN_GROUPS])
+                             if grp not in drv_flds_in_groups])
 
         # Add history namelists to atm_in
         hist_configs = HistoryConfig(filename=user_nl_file, logger=_LOGGER)

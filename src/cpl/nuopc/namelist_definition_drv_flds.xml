@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
-  host/coupler namelist groups written to drv_flds_in shared across components via shr_*_readnl.
-  see buildnml _DRV_FIELDS_IN_GROUPS
+  Host/coupler namelist groups written to drv_flds_in (shared across components via shr_*_readnl).
+  All groups defined in this file are routed to drv_flds_in rather than atm_in by cime_config/buildnml.
 -->
 <entry_id_pg version="2.0">
   <entry id="atm_provides_lightning">
