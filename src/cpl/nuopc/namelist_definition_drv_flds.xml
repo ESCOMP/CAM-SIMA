@@ -85,6 +85,41 @@
     </values>
   </entry>
 
+  <entry id="drydep_list">
+    <type>char*16(1000)</type>
+    <category>dry_deposition</category>
+    <group>drydep_inparm</group>
+    <desc>
+      Gas species subject to dry deposition, parsed by shr_drydep_mod in
+      CLM (which computes land deposition velocities for each listed
+      species), the atmosphere import (which sizes the received Sl_ddvel
+      velocities), and the gas_drydep scheme (which merges them with its
+      ocean/sea-ice Wesely velocities and applies the surface flux).
+      An empty list disables gas dry deposition.
+      Default: '' (gas dry deposition off)
+    </desc>
+    <values>
+      <value>''</value>
+    </values>
+  </entry>
+
+  <entry id="dep_data_file">
+    <type>char*500</type>
+    <category>dry_deposition</category>
+    <group>drydep_inparm</group>
+    <desc>
+      Dataset of gas dry deposition parameters (Henry's law constants,
+      molecular weights, reactivity factors), read by CLM for the land
+      deposition velocities. The atmosphere reads its own copy via
+      gas_deposition_dep_data_file (chem_dep_data); point both at the
+      same file.
+      Default: UNSET
+    </desc>
+    <values>
+      <value>UNSET</value>
+    </values>
+  </entry>
+
   <entry id="megan_specifier">
     <type>char*512(200)</type>
     <category>VOC_emissions</category>
