@@ -85,4 +85,50 @@
     </values>
   </entry>
 
+  <entry id="megan_specifier">
+    <type>char*512(200)</type>
+    <category>VOC_emissions</category>
+    <group>megan_emis_nl</group>
+    <desc>
+      MEGAN biogenic VOC emission specifiers, parsed by shr_megan_mod in both
+      CLM (which computes the emissions) and the atmosphere import (which
+      sizes the received Fall_voc fluxes). Each specifier maps an emitted
+      constituent to a weighted sum of MEGAN compound classes, e.g.
+      'SOAE = 0.5954*isoprene + 5.1004*(carene_3 + ...)'.
+      An empty specifier disables MEGAN coupling.
+      Default: '' (MEGAN off)
+    </desc>
+    <values>
+      <value>''</value>
+    </values>
+  </entry>
+
+  <entry id="megan_factors_file">
+    <type>char*256</type>
+    <category>VOC_emissions</category>
+    <group>megan_emis_nl</group>
+    <desc>
+      Dataset of MEGAN emission factors per compound class and plant
+      functional type, read by CLM. Unused when megan_specifier is empty.
+      Default: UNSET
+    </desc>
+    <values>
+      <value>UNSET</value>
+    </values>
+  </entry>
+
+  <entry id="megan_mapped_emisfctrs">
+    <type>logical</type>
+    <category>VOC_emissions</category>
+    <group>megan_emis_nl</group>
+    <desc>
+      If TRUE, CLM uses mapped MEGAN emission factors instead of the
+      plant-functional-type factors from megan_factors_file.
+      Default: .false.
+    </desc>
+    <values>
+      <value>.false.</value>
+    </values>
+  </entry>
+
 </entry_id_pg>
