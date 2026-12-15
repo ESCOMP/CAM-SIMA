@@ -43,6 +43,9 @@ from atm_musica_config import MUSICA_CCPP_SCHEME_NAME, MUSICA_CONFIG_DIR_NAME
 # Open CIME case log:
 _LOGGER = logging.getLogger(__name__)
 
+# Namelist definition file whose groups are written to drv_flds_in rather than atm_in:
+_DRV_FLDS_NML_DEF_FILE = "namelist_definition_drv_flds.xml"
+
 #################
 #HELPER FUNCTIONS
 #################
@@ -210,9 +213,13 @@ def buildnml(case, caseroot, compname):
     #--------------------------
 
     pg_atm_list = []
+    drv_flds_in_groups = set()
 
-    for xml_fil in xml_nml_dict.values():
+    for xml_name, xml_fil in xml_nml_dict.items():
         pg_obj = AtmInParamGen.from_namelist_xml(xml_fil)
+        if xml_name == _DRV_FLDS_NML_DEF_FILE:
+            drv_flds_in_groups.update(pg_obj.data.keys())
+        # End if
         pg_atm_list.append(pg_obj)
 
     #--------------------------------------
@@ -223,6 +230,9 @@ def buildnml(case, caseroot, compname):
 
     for pg_obj in pg_atm_list[1:]:
         pg_atm.append_atm_in_pg(pg_obj)
+
+    # Sorted so drv_flds_in group order is deterministic across runs.
+    drv_flds_groups = sorted(drv_flds_in_groups)
 
     #------------------------
     # Loop over all instances:
@@ -238,6 +248,10 @@ def buildnml(case, caseroot, compname):
 
     # Convert instance number to integer:
     ninst = int(ninst_atm)
+
+    # Resolved drv_flds_in values from the previously processed instance.
+    # All instances share the single drv_flds_in file, so they must agree.
+    drv_flds_prev_vals = None
 
     for inst_counter in range(1, ninst+1):
 
@@ -366,8 +380,44 @@ def buildnml(case, caseroot, compname):
         # Change namelist file name depending on instance:
         namelist_file += inst_string
 
+        # Write coupler-read groups into drv_flds_in under Buildconf/camconf.
+        # CMEPS buildnml runs after all component buildnmls and merges each
+        # Buildconf/<comp>conf/drv_flds_in into the final rundir file.
+        if drv_flds_groups:
+            drv_flds_vals = {grp: {var: pg_atm.data[grp][var]["values"]
+                                   for var in pg_atm.data[grp]}
+                             for grp in drv_flds_groups}
+
+            # Per-instance differences cannot work as drv_flds_in has no
+            # instance suffix, guard against this:
+            if drv_flds_prev_vals is not None and \
+               drv_flds_vals != drv_flds_prev_vals:
+                diff_list = []
+                for grp in drv_flds_groups:
+                    for var, val in drv_flds_vals[grp].items():
+                        prev_val = drv_flds_prev_vals.get(grp, {}).get(var)
+                        if val != prev_val:
+                            diff_list.append(f" &{grp} {var}:"
+                                             f" '{prev_val}' vs '{val}'")
+                        # End if
+                    # End for
+                # End for
+                emsg = "drv_flds_in settings must be the same for all"
+                emsg += " atmosphere instances, but user_nl_cam"
+                emsg += f"_{inst_counter:04d} changes:\n"
+                emsg += "\n".join(diff_list)
+                raise CamBuildnmlError(emsg)
+            # End if
+            drv_flds_prev_vals = drv_flds_vals
+
+            pg_atm.write(os.path.join(confdir, "drv_flds_in"),
+                         groups=drv_flds_groups)
+        # End if
+
         # Create CAM namelist using CIME's nmlgen routine:
-        pg_atm.write(namelist_file)
+        pg_atm.write(namelist_file,
+                     groups=[grp for grp in pg_atm.data
+                             if grp not in drv_flds_in_groups])
 
         # Add history namelists to atm_in
         hist_configs = HistoryConfig(filename=user_nl_file, logger=_LOGGER)

@@ -178,10 +178,10 @@ CONTAINS
       call MPI_reduce(check, check_sum, 1, mpi_real8, mpi_sum,     &
                        masterprocid, mpicom, ierr)
 
-      ! normalization
-      check_sum = check_sum / pi4
-
+      ! check_sum is only defined on the root of the reduction
       if (masterproc) then
+         ! normalization
+         check_sum = check_sum / pi4
          write(iulog, '(a,i0,2(a,e20.13e2))') 'gmean(', index, ') = ',        &
               check_sum, ', reprosum reported ', repro_sum
       end if
@@ -223,15 +223,16 @@ CONTAINS
 
       integer               :: icol, ifld        ! column, field indices
       integer               :: errflg
+      character(len=256)    :: errmsg
 
       real(r8)              :: wght(pcols)       ! integration weights
       real(r8), allocatable :: xfld(:,:)         ! weighted summands
 
       errflg = 0
 
-      allocate(xfld(pcols, nflds), stat=errflg)
+      allocate(xfld(pcols, nflds), stat=errflg, errmsg=errmsg)
       call check_allocate(errflg, subname, 'xfld(pcols, nflds)', &
-                          file=__FILE__, line=__LINE__)
+                          file=__FILE__, line=__LINE__, errmsg=errmsg)
 
       ! pre-weight summands
       call get_wght_all_p(pcols, wght)

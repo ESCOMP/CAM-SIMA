@@ -73,6 +73,7 @@ class FakeCase:
             "NTHRDS_ATM" : 1,
             "RUN_STARTDATE" : "101",
             "CAM_SIM_YEAR" : "2000",
+            "CAM_SIM_TYPE" : None,
             "DEBUG" : False,
             "OPENACC_GPU_OFFLOAD": False
             }
@@ -353,6 +354,8 @@ class CamConfigTestRoutine(unittest.TestCase):
                   'DEBUG:print_config:ic_ymd = 101',
                   'DEBUG:print_config:# Simulation (climatology) year used for namelist defaults.',
                   'DEBUG:print_config:sim_year = 2000',
+                  'DEBUG:print_config:# Simulation type (e.g. historical) used for namelist defaults.',
+                  'DEBUG:print_config:sim_type = ',
                   'DEBUG:print_config:# Flag to check if debug mode is enabled.',
                   'DEBUG:print_config:debug = 0',
                   'DEBUG:print_config:# Maximum number of columns assigned to a thread.',
@@ -781,6 +784,8 @@ class CamConfigTestRoutine(unittest.TestCase):
                                                'namelist_definition_ref_pres.xml')
         xml_fil_list['namelist_definition_atm_stream_ndep.xml'] = os.path.join(cpl_path,
                                                'namelist_definition_atm_stream_ndep.xml')
+        xml_fil_list['namelist_definition_drv_flds.xml'] = os.path.join(cpl_path,
+                                               'namelist_definition_drv_flds.xml')
 
         #This is the file being added:
         xml_fil_list['test_file.xml'] = '/fake/path/test_file.xml'
