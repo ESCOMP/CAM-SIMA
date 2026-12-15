@@ -139,7 +139,7 @@ contains
         use runtime_obj, only: runtime_options
         use time_manager, only: get_step_size
         ! Module(s) from CCPP.
-        use phys_vars_init_check, only: std_name_len
+        use phys_vars_init_check, only: ic_name_len, std_name_len
         ! Module(s) from CESM Share.
         use shr_kind_mod, only: len_cx => shr_kind_cx
         ! Module(s) from external libraries.
@@ -152,9 +152,11 @@ contains
         character(*), parameter :: subname = 'dyn_comp::dyn_init'
         character(len_cx) :: cerr
         character(std_name_len), allocatable :: constituent_name(:)
+        character(ic_name_len), allocatable :: input_alias(:)
         integer :: coupling_time_interval
         integer :: i
         integer :: ierr
+        logical :: analytic_ic
         logical, allocatable :: is_water_species(:)
         type(file_desc_t), pointer :: pio_init_file
         type(file_desc_t), pointer :: pio_topo_file
@@ -163,6 +165,9 @@ contains
 
         nullify(pio_init_file)
         nullify(pio_topo_file)
+
+        pio_init_file => initial_file_get_id()
+        pio_topo_file => topo_file_get_id()
 
         call dyn_debug_print(debugout_info, 'Inquiring index mapping for advected constituents')
 
@@ -173,21 +178,27 @@ contains
         call check_allocate(ierr, subname, 'constituent_name(num_advected)', &
             file='dyn_comp', line=__LINE__, errmsg=trim(adjustl(cerr)))
 
+        allocate(input_alias(num_advected), errmsg=cerr, stat=ierr)
+        call check_allocate(ierr, subname, 'input_alias(num_advected)', &
+            file='dyn_comp', line=__LINE__, errmsg=trim(adjustl(cerr)))
+
         allocate(is_water_species(num_advected), errmsg=cerr, stat=ierr)
         call check_allocate(ierr, subname, 'is_water_species(num_advected)', &
             file='dyn_comp', line=__LINE__, errmsg=trim(adjustl(cerr)))
 
         do i = 1, num_advected
             constituent_name(i) = const_name(advected_constituent_index(i))
+            input_alias(i) = dyn_constituent_input_alias(pio_init_file, constituent_name(i))
             is_water_species(i) = const_is_water_species(advected_constituent_index(i))
         end do
 
         call dyn_debug_print(debugout_info, 'Defining MPAS scalars and scalar tendencies')
 
         ! Inform MPAS about the constituent names and their corresponding waterness.
-        call mpas_dynamical_core % define_scalar(constituent_name, is_water_species)
+        call mpas_dynamical_core % define_scalar(constituent_name, input_alias, is_water_species)
 
         deallocate(constituent_name)
+        deallocate(input_alias)
         deallocate(is_water_species)
 
         ! Set dycore name in runtime object.
@@ -196,8 +207,7 @@ contains
         call set_thermodynamic_active_species_mapping()
         call set_thermodynamic_energy_formula()
 
-        pio_init_file => initial_file_get_id()
-        pio_topo_file => topo_file_get_id()
+        analytic_ic = .false.
 
         if (initial_run) then
             ! Run type is initial run.
@@ -209,29 +219,32 @@ contains
             if (analytic_ic_active()) then
                 call dyn_debug_print(debugout_info, 'Initializing MPAS state variables by setting analytic initial condition')
 
+                analytic_ic = .true.
+
                 call set_analytic_initial_condition()
             else
                 call dyn_debug_print(debugout_info, 'Initializing MPAS state variables by reading initial condition from a file')
 
                 ! Perform default initialization for all constituents.
-                ! Subsequently, they can be overridden depending on the namelist option (below) and
-                ! the actual availability (checked and handled by MPAS).
+                ! Subsequently, they can be overridden depending on the actual availability (checked and handled by MPAS).
                 call dyn_exchange_constituent_states(direction='e', exchange=.true., conversion=.false.)
 
-                ! Read variables that belong to the "input" stream in MPAS.
-                call mpas_dynamical_core % read_write_stream(pio_init_file, 'r', 'input')
+                ! Read variables that belong to the "input" stream in MPAS. Constituent input aliases are considered for
+                ! initial runs only.
+                call mpas_dynamical_core % read_write_stream(pio_init_file, 'r', 'input+scalars_alias')
             end if
         else
             ! Run type is branch or restart run.
 
             call dyn_debug_print(debugout_info, 'Initializing MPAS state variables by restarting from a file')
 
-            ! Read variables that belong to the "input" and "restart" streams in MPAS.
+            ! Read variables that belong to the "input" and "restart" streams in MPAS. For restart runs, constituent
+            ! input aliases are not considered because they are read and written by standard names with more specificity.
             call mpas_dynamical_core % read_write_stream(pio_init_file, 'r', 'input+restart')
         end if
 
         call clean_iodesc_list()
-        call mark_variables_as_initialized()
+        call mark_variables_as_initialized(analytic_ic)
 
         nullify(pio_init_file)
         nullify(pio_topo_file)
@@ -292,6 +305,58 @@ contains
 
         call dyn_debug_print(debugout_debug, subname // ' completed')
     end subroutine dyn_inquire_advected_constituent_index
+
+    !> Inquire the constituent input alias to use for the given standard name. To be successfully
+    !> considered as the input alias, it must be:
+    !> 1. Defined in the CAM-SIMA registry;
+    !> 2. Present on the file indicated by `pio_file`.
+    !> If no suitable input alias is found, an empty character string is produced.
+    !> (KCW, 2026-08-17)
+    function dyn_constituent_input_alias(pio_file, standard_name) result(input_alias)
+        ! Module(s) from CCPP.
+        use phys_vars_init_check, only: ic_name_len, std_name_len, &
+                                        input_var_names, phys_var_stdnames
+        ! Module(s) from external libraries.
+        use pio, only: file_desc_t, pio_file_is_open, pio_inq_varid, pio_noerr
+
+        type(file_desc_t), pointer, intent(in) :: pio_file
+        character(std_name_len), intent(in) :: standard_name
+        character(ic_name_len) :: input_alias
+
+        integer :: i, j
+        integer :: ierr, varid
+
+        input_alias = ''
+
+        if (.not. associated(pio_file)) then
+            return
+        end if
+
+        if (.not. pio_file_is_open(pio_file)) then
+            return
+        end if
+
+        j = findloc(adjustl(phys_var_stdnames), adjustl(standard_name), dim=1)
+
+        if (j == 0) then
+            return
+        end if
+
+        do i = 1, size(input_var_names, 1)
+            if (input_var_names(i, j) == '') then
+                cycle
+            end if
+
+            ! Check if the variable is present on the file.
+            ierr = pio_inq_varid(pio_file, trim(adjustl(input_var_names(i, j))), varid)
+
+            if (ierr == pio_noerr) then
+                input_alias = trim(adjustl(input_var_names(i, j)))
+
+                exit
+            end if
+        end do
+    end function dyn_constituent_input_alias
 
     !> Inform CAM-SIMA about the index mapping between MPAS scalars and CAM-SIMA constituents.
     !> (KCW, 2025-07-17)
@@ -951,7 +1016,7 @@ contains
     !> Mark everything in the `physics_types` module along with constituents as initialized
     !> to prevent physics from attempting to read them from a file.
     !> (KCW, 2024-05-23)
-    subroutine mark_variables_as_initialized()
+    subroutine mark_variables_as_initialized(analytic_ic)
         ! Module(s) from CAM-SIMA.
         use cam_constituents, only: const_mark_as_initialized, &
                                     const_name, &
@@ -959,6 +1024,8 @@ contains
         use cam_logfile, only: debugout_debug
         ! Module(s) from CCPP.
         use phys_vars_init_check, only: mark_as_initialized
+
+        logical, intent(in) :: analytic_ic
 
         character(*), parameter :: subname = 'dyn_comp::mark_variables_as_initialized'
         integer :: i
@@ -1002,13 +1069,16 @@ contains
         call mark_as_initialized('tendency_of_eastward_wind_due_to_model_physics')
         call mark_as_initialized('tendency_of_northward_wind_due_to_model_physics')
 
-        ! CCPP standard names of constituents.
-        ! The name-based `mark_as_initialized` silently ignores runtime-registered constituents
-        ! because they have no registry entry, so also mark each constituent by index to keep
-        ! the physics-grid initial condition read from overwriting any advected constituent.
+        ! Inform CAM-SIMA about the constituents that have been initialized in MPAS dynamical core.
+        ! If analytic initial condition is in use, all constituents are injected directly into MPAS memory,
+        ! in which case they should still be considered initialized.
         do i = 1, num_advected
-            call mark_as_initialized(trim(adjustl(const_name(advected_constituent_index(i)))))
-            call const_mark_as_initialized(advected_constituent_index(i))
+            if (analytic_ic .or. mpas_dynamical_core % get_constituent_status(i) == 'initialized') then
+                ! `mark_as_initialized` only works for registry-defined constituents. Also call `const_mark_as_initialized`
+                ! to account for runtime-defined constituents.
+                call mark_as_initialized(trim(adjustl(const_name(advected_constituent_index(i)))))
+                call const_mark_as_initialized(advected_constituent_index(i))
+            end if
         end do
 
         ! The variables below are not managed by dynamics interface. They are used by external CCPP physics schemes.

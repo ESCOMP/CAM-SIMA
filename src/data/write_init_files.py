@@ -12,6 +12,7 @@ import os.path
 
 # CCPP Framework import statements
 from ccpp_state_machine import CCPP_STATE_MACH
+from ddt_library import VarDDT
 from fortran_tools import FortranWriter
 from var_props import is_horizontal_dimension, is_vertical_dimension
 
@@ -32,8 +33,12 @@ _EXCLUDED_STDNAMES = {'suite_name', 'suite_part',
                           'mpi_communicator', 'mpi_root', 'mpi_rank',
                           'number_of_mpi_tasks'}
 # Variable input types
-_INPUT_TYPES = set(['in', 'inout'])
-_OUTPUT_TYPES = set(['out', 'inout'])
+_INPUT_TYPES = {'in', 'inout'}
+_OUTPUT_TYPES = {'out', 'inout'}
+# CCPP phases that run before the host calls physics_read_data (the host
+# calls it after the initialize phase and before timestep_initial), see
+# gather_set_before_use_vars:
+_PRE_READ_PHASES = {'register', 'initialize'}
 
 # Include files to insert in the module preamble
 _PHYS_VARS_PREAMBLE_INCS = ["cam_var_init_marks_decl.inc"]
@@ -41,6 +46,9 @@ _PHYS_VARS_PREAMBLE_INCS = ["cam_var_init_marks_decl.inc"]
 _PHYS_VARS_BODY_INCS = ["cam_var_init_marks.inc"]
 
 # Increase allowed line lengths needed to fit extra-long CCPP standard names:
+# FIXME: this cannot be lowered to the Fortitude 132 char limit due to
+# upstream bug in FortranWriter writing a continuation line with only '&' when
+# a statement is only a few chars longer than _LINE_FILL_LEN (syntax error.)
 _LINE_FILL_LEN = 150
 _MAX_LINE_LEN = 200
 
@@ -125,6 +133,14 @@ def write_init_files(cap_database, ic_names, registry_constituents, vars_init_va
         "ncdata" IC file, or throws a relevant
         error to the user with a list of
         the offending variables.
+
+        It also contains the
+        "suite_sets_before_use" function,
+        which "physics_read_data" uses to
+        skip variables that a suite sets
+        (intent out) before any of its
+        schemes reads them, as those need
+        no initial condition.
     """
 
     #Initialize return message:
@@ -132,12 +148,7 @@ def write_init_files(cap_database, ic_names, registry_constituents, vars_init_va
 
     # Gather all the host model variables that are required by
     #    any of the compiled CCPP physics suites.
-    in_vars, out_vars, constituent_set, retmsg = gather_ccpp_req_vars(cap_database)
-
-    # Quit now if there are missing variables
-    if retmsg:
-        return retmsg
-    # end if
+    in_vars, out_vars, constituent_set = gather_ccpp_req_vars(cap_database)
 
     # Generate "phys_vars_init_check.F90" file:
     # -----------------------------------------
@@ -239,12 +250,17 @@ def write_init_files(cap_database, ic_names, registry_constituents, vars_init_va
         # Grab the host dictionary from the database
         host_dict = cap_database.host_model_dict()
 
+        # Gather, per suite, the input variables that the suite sets
+        #    before any of its schemes reads them:
+        set_before_use = gather_set_before_use_vars(cap_database, in_vars,
+                                                    constituent_set)
+
         # Collect imported host variables for physics read
         host_imports = collect_host_var_imports(in_vars, host_dict, constituent_set)
         # Write physics_read_data subroutine:
         write_phys_read_subroutine(outfile, host_dict, in_vars, host_imports,
                                    phys_check_fname_str, constituent_set,
-                                   vars_init_value)
+                                   vars_init_value, set_before_use)
 
         outfile.blank_line()
 
@@ -253,6 +269,13 @@ def write_init_files(cap_database, ic_names, registry_constituents, vars_init_va
         # Write physics_check_data subroutine:
         write_phys_check_subroutine(outfile, host_dict, out_vars, host_imports,
                                     phys_check_fname_str, constituent_set)
+
+        # Write suite_sets_before_use function, only needed if some
+        #    suite sets a variable before use:
+        if set_before_use:
+            outfile.blank_line()
+            write_set_before_use_function(outfile, set_before_use)
+        # end if
 
     # --------------------------------------
 
@@ -279,14 +302,20 @@ class CamInitWriteError(ValueError):
 def _find_and_add_host_variable(stdname, host_dict, var_dict):
     """Find <stdname> in <host_dict> and add it to <var_dict> if found and
           not of type, 'host'.
-       If not found, add <stdname> to <missing_vars>.
        If found and added to <var_dict>, also process the standard names of
           any intrinsic sub-elements of <stdname>.
-       Return the list of <missing_vars> (if any).
        Note: This function has a side effect (adding to <var_dict>).
     """
-    missing_vars = []
     hvar = host_dict.find_variable(stdname)
+    if hvar and hvar.is_ddt() and not isinstance(hvar, VarDDT):
+        # A whole-DDT host variable (e.g. a scheme argument of DDT type;
+        # a VarDDT is instead a field *inside* a DDT and is handled below)
+        # cannot be read from initial-conditions files; the host model
+        # initializes it at run time and marks it via mark_as_initialized.
+        # Exclude it from generated read/check code. (Var.intrinsic_elements
+        # would also raise a CCPPError for a DDT variable when called
+        # without a DDT library, as done below.)
+        return
     if hvar and (hvar.source.ptype != 'host'):
         var_dict[stdname] = hvar
         # Process elements (if any)
@@ -294,16 +323,10 @@ def _find_and_add_host_variable(stdname, host_dict, var_dict):
         # List elements are the only ones we care about
         if isinstance(ielem, list):
             for sname in ielem:
-                smissing = _find_and_add_host_variable(sname, host_dict,
-                                                       var_dict)
-                missing_vars.extend(smissing)
+                _find_and_add_host_variable(sname, host_dict, var_dict)
             # end for
         # end if
     # end if
-    if not hvar:
-        missing_vars.append(stdname)
-    # end if
-    return missing_vars
 
 ##############################################################################
 def gather_ccpp_req_vars(cap_database):
@@ -312,20 +335,20 @@ def gather_ccpp_req_vars(cap_database):
     required by the CCPP physics suites potentially being used
     in this model run.
     <cap_database> is the database object returned by capgen.
-    It is an error if any physics suite variable is not accessible in
-       the host model.
+    Note: capgen has already checked that every physics suite input
+       variable is accessible in the host model (or has a default value,
+       in which case the suite manages it), so that is not re-checked here.
     Return several values:
-    - A list of host model variables
-    - An error message (blank for no error)
+    - A list of host model input variables
+    - A list of host model output variables
+    - A set of constituent standard names
     """
 
     # Dictionary of all 'in' and 'inout' suite variables.
     # Key is standard name, value is host-model or constituent variable
     in_vars = {}
     out_vars = {}
-    missing_vars = set()
     constituent_vars = set()
-    retmsg = ""
     # Host model dictionary
     host_dict = cap_database.host_model_dict()
 
@@ -349,29 +372,70 @@ def gather_ccpp_req_vars(cap_database):
                     # end if
                 else:
                     # We need to work with the host model version of this variable
-                    missing = _find_and_add_host_variable(stdname, host_dict,
-                                                          in_vars)
-                    missing_vars.update(missing)
+                    _find_and_add_host_variable(stdname, host_dict, in_vars)
                 # end if
             # end if (only input variables)
             if ((intent in _OUTPUT_TYPES) and
                   (stdname not in out_vars) and
                   (stdname not in _EXCLUDED_STDNAMES)):
                 if not is_const:
-                    missing = _find_and_add_host_variable(stdname, host_dict,
-                                                          out_vars)
-                    # do nothing with missing variables
+                    _find_and_add_host_variable(stdname, host_dict, out_vars)
                 # end if
             # end if (only output variables)
         # end for (loop over call list)
     # end for (loop over phases)
 
-    if missing_vars:
-        mvlist = ', '.join(sorted(missing_vars))
-        retmsg = f"Error: Missing required host variables: {mvlist}"
-    # end if
     # Return the required variables as a list
-    return list(in_vars.values()), list(out_vars.values()), constituent_vars, retmsg
+    return list(in_vars.values()), list(out_vars.values()), constituent_vars
+
+##############################################################################
+def gather_set_before_use_vars(cap_database, host_vars, constituent_set):
+    """
+    For each CCPP suite in <cap_database>, find the variables from
+       <host_vars> (excluding those in <constituent_set>) that the suite
+       sets (intent out) before any of its schemes reads them, walking the
+       schemes in call order over the phases that run after the host calls
+       physics_read_data (i.e., all phases except those in _PRE_READ_PHASES).
+    Such a variable needs no initial condition: the suite defines it before
+       use, and the IC file may hold no valid value for it (e.g., a CAM
+       snapshot taken before the producing scheme ran).
+    Return a dictionary, keyed by suite name, of sorted standard-name lists.
+       Suites with no such variable are not included.
+    """
+
+    host_stdnames = set()
+    for hvar in host_vars:
+        stdname = hvar.get_prop_value('standard_name')
+        if stdname not in constituent_set:
+            host_stdnames.add(stdname)
+        # end if
+    # end for
+
+    set_before_use = {}
+    for suite in cap_database.suite_list():
+        # Intent of the first scheme argument to reference each
+        #    standard name, in call order:
+        first_intent = {}
+        for group in suite.groups:
+            if group.phase() in _PRE_READ_PHASES:
+                continue
+            # end if
+            for scheme in group.schemes():
+                for var in scheme.variable_list():
+                    stdname = var.get_prop_value('standard_name')
+                    if stdname not in first_intent:
+                        first_intent[stdname] = var.get_prop_value('intent')
+                    # end if
+                # end for
+            # end for
+        # end for
+        stdnames = sorted(stdname for stdname, intent in first_intent.items()
+                          if (intent == 'out') and (stdname in host_stdnames))
+        if stdnames:
+            set_before_use[suite.name] = stdnames
+        # end if
+    # end for
+    return set_before_use
 
 ##########################
 #FORTRAN WRITING FUNCTIONS
@@ -480,8 +544,9 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
             continue
         # end if
 
-        # Create standard_name string with proper size, and append to list:
-        stdname_strs.append(f"'{var_stdname: <{stdname_max_len}}'")
+        # Append standard_name string to list. The array constructor below
+        # sets the element length, so no manual padding is needed:
+        stdname_strs.append(f"'{var_stdname}'")
 
         #Extract input (IC) names list:
         ic_names = ic_name_dict[var_stdname]
@@ -501,7 +566,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
 
     # Add any constituent variables:
     for const in registry_constituents:
-        stdname_strs.append(f"'{const: <{stdname_max_len}}'")
+        stdname_strs.append(f"'{const}'")
 
         #Extract input (IC) names list:
         ic_names = ic_name_dict[const]
@@ -527,7 +592,11 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     vartype = f"character(len={stdname_max_len}), public, protected"
     varname = "phys_var_stdnames(phys_var_num)"
     if stdname_strs:
-        outfile.write(f"{vartype} :: {varname} = (/ &", 1)
+        # Use a typed array constructor instead of padding each name out to
+        # <stdname_max_len>: a padded name does not fit on one line, and the
+        # trailing blanks are lost when the line is broken into continuations.
+        outfile.write(f"{vartype} :: {varname} = " +                          \
+                      f"[character(len={stdname_max_len}) :: &", 1)
     else:
         outfile.write(f"{vartype} :: {varname}", 1)
     # end if
@@ -536,7 +605,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     suffix = ", &"
     for index, stdname_str in enumerate(stdname_strs):
         if index == num_input_vars-1:
-            suffix = " /)"
+            suffix = "]"
         # end if
         outfile.write(f"{stdname_str}{suffix}", 2)
     # end for
@@ -548,14 +617,14 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     num_cvars = len(_EXCLUDED_STDNAMES)
     vartype = f"character(len={cname_max_len}), public, protected"
     varname = "phys_const_stdnames(phys_const_num)"
-    outfile.write(f"{vartype} :: {varname} = (/ &", 1)
+    outfile.write(f"{vartype} :: {varname} = [ &", 1)
     suffix = ", &"
     for index, stdname_str in enumerate(sorted(_EXCLUDED_STDNAMES)):
         spc = ' '*(cname_max_len - len(stdname_str))
         if index == num_cvars - 1:
-            suffix = " /)"
+            suffix = "]"
         # end if
-        outfile.write(f'"{stdname_str}{spc}"{suffix}', 2)
+        outfile.write(f"'{stdname_str}{spc}'{suffix}", 2)
     # end for
 
     #Write starting declaration of IC field input names array:
@@ -563,7 +632,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     vartype = f"character(len={ic_max_len}), public, protected"
     varname = f"input_var_names({max_ic_num}, phys_var_num)"
     if ic_name_strs:
-        outfile.write(f"{vartype} :: {varname} = reshape((/ &", 1)
+        outfile.write(f"{vartype} :: {varname} = reshape([ &", 1)
     else:
         outfile.write(f"{vartype} :: {varname}", 1)
     # end if
@@ -572,7 +641,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     suffix = ", &"
     for index, ic_name_str in enumerate(ic_name_strs):
         if index == num_input_vars-1:
-            suffix = f" /), (/{max_ic_num}, phys_var_num/))"
+            suffix = f"], [{max_ic_num}, phys_var_num])"
         # end if
         outfile.write(f"{ic_name_str}{suffix}", 2)
     # end for
@@ -582,7 +651,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     outfile.comment("Array indicating whether or not variable is protected:", 1)
     declare_str = "logical, public, protected :: protected_vars(phys_var_num)"
     if host_vars:
-        declare_str += "= (/ &"
+        declare_str += "= [ &"
     # end if
     outfile.write(declare_str, 1)
 
@@ -592,7 +661,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     for var_num, hvar in enumerate(host_vars):
         # If at the end of the list, then update suffix:
         if var_num == num_input_vars-1:
-            arr_suffix = ' /)'
+            arr_suffix = ']'
         # end if
         #Set array values:
         if hvar.get_prop_value('protected'):
@@ -608,7 +677,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     for var_num, var_name in enumerate(registry_constituents):
         # If at the end of the list, then update suffix:
         if var_num == num_input_vars-len(host_vars)-1:
-            arr_suffix = ' /)'
+            arr_suffix = ']'
         # end if
         #Set array values:
         log_arr_str = '.false.' + arr_suffix
@@ -623,7 +692,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     outfile.comment("Variable state (UNINITIALIZED, INTIIALIZED, PARAM or READ_FROM_FILE):", 1)
     declare_str = "integer, public, protected :: initialized_vars(phys_var_num)"
     if host_vars:
-        declare_str += "= (/ &"
+        declare_str += "= [ &"
     # end if
     outfile.write(declare_str, 1)
 
@@ -633,7 +702,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     for var_num, hvar in enumerate(host_vars):
         #If at the end of the list, then update suffix:
         if var_num == num_input_vars-1:
-            arr_suffix = ' /)'
+            arr_suffix = ']'
         # end if
         #Set array values:
         if hvar.get_prop_value('protected'):
@@ -648,7 +717,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     for var_num, varname in enumerate(registry_constituents):
         #If at the end of the list, then update suffix:
         if var_num == num_input_vars-len(host_vars)-1:
-            arr_suffix = ' /)'
+            arr_suffix = ']'
         # end if
         #Set array values:
         log_arr_str = 'UNINITIALIZED' + arr_suffix
@@ -730,7 +799,10 @@ def collect_host_var_imports(host_vars, host_dict, constituent_set):
 def write_use_statements(outfile, use_stmts, indent):
     """Output Fortran module use (import) statements listed in <use_stmts>.
     """
-
+    # Don't do anything if we don't have use statements!
+    if len(use_stmts) == 0:
+        return
+    # end if
     # The plus one is for a comma
     max_modname = max(len(x[0]) for x in use_stmts) + 1
     # max_modspace is the max chars of the module plus other 'use' statement
@@ -758,14 +830,16 @@ def write_use_statements(outfile, use_stmts, indent):
 ######
 
 def get_dimension_info(hvar):
-    """Retrieve dimension information from <hvar>.
-       Return the following values:
-       - The local variable name of the vertical dimension (or None)
-       - True if <hvar> has one dimension which is a horizontal dimension or
-            if <hvar> has two dimensions (horizontal and vertical)
-       - Flag if any dimensions are number_of_ccpp_constituents and needs
-            reading separate variables by constituent and reassembled into
-            host model indices.
+    """
+    Retrieve dimension information from <hvar>.
+    Return the following values:
+    - Local name of the vertical dimension ('lev', 'ilev', or None)
+    - True if <hvar> has supported dimensions for file I/O
+    - Reason string if dimensions are unsupported (empty string otherwise)
+    - True if <hvar> has a constituent dimension (read per constituent as
+      <base_name>_<constituent>)
+    - True if <hvar> is 2-D (horizontal, extra) without a vertical or
+      constituent dimension (read from numbered <base_name><N> variables)
     """
     vdim_name = None
     legal_dims = False
@@ -774,10 +848,15 @@ def get_dimension_info(hvar):
     dims = hvar.get_dimensions()
     levnm = hvar.has_vertical_dimension()
     has_constituent_dim = any('number_of_ccpp_constituents' in dim for dim in dims)
+    # Check for 2-D (horizontal, extra) variables like dust_size_bin_dimension
+    # that are read from numbered <base_name><N> variables in the file:
+    has_indexed_dim = ((len(dims) == 2) and (not levnm) and
+                       (not has_constituent_dim) and
+                       is_horizontal_dimension(dims[0]))
 
-    # <hvar> is only 'legal' for 2 or 3 dimensional fields (i.e., 1 or 2
-    #    dimensional variables).
-    # The second dimension must either be vertical or number of constituents.
+    # Variables must start with a horizontal dimension.
+    # Standard variables allow up to 3 dimensions: (horizontal, vertical, [extra]).
+    # Constituent and indexed 2-D variables are handled as special cases below.
     # XXgoldyXX: If we ever need to read scalars, it would have to be
     #            done using global attributes, not 'infld'.
     ldims = len(dims)
@@ -790,12 +869,14 @@ def get_dimension_info(hvar):
         suff = "; "
     # end if
 
-    if has_constituent_dim:
+    if has_constituent_dim and hvar.has_horizontal_dimension():
         # A special case where any dimensions include number_of_ccpp_constituents,
         # in this case the variable needs to be suffixed by an underscore plus the constituent name
         # and read and reassembled separately into host model constituent indices
         # based on constituent name.
         # This case will be handled separately.
+        legal_dims = True
+    elif has_indexed_dim:
         legal_dims = True
     elif (ldims > 3) or ((ldims > 1) and (not levnm)):
         # The regular case where the second dimension must be vertical,
@@ -865,18 +946,16 @@ def get_dimension_info(hvar):
         # end if
     # end if
 
-    return vdim_name, legal_dims, fail_reason, has_constituent_dim
+    return vdim_name, legal_dims, fail_reason, has_constituent_dim, has_indexed_dim
 
 def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
                                phys_check_fname_str, constituent_set,
-                               vars_init_value):
+                               vars_init_value, set_before_use):
 
     """
-    Write the "physics_read_data" subroutine, which
-    is used to initialize required physics variables
-    by reading in the values from an Initial Conditions
-    (IC) input file. This will only be done for registry
-    variables which contain
+    Write the "physics_read_data" subroutine, which initializes required,
+    uninitialized CCPP suite input variables by reading them from an Initial
+    Conditions (IC) file.
     """
 
     # ---------------------------------
@@ -907,7 +986,7 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
         call_string_key = f"case ('{var_stdname}')"
 
         # Extract vertical level variable:
-        levnm, call_read_field, reason, has_constituent_read = get_dimension_info(hvar)
+        levnm, call_read_field, reason, has_constituent_read, has_indexed_read = get_dimension_info(hvar)
         if hvar.get_prop_value('protected'):
             call_read_field = False
             if reason:
@@ -924,6 +1003,8 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
             if has_constituent_read:
                 # Special case for constituent-dimension variables.
                 call_str = f"call read_constituent_dimensioned_field(const_props, file, '{var_stdname}', input_var_names(:,name_idx), "
+            elif has_indexed_read:
+                call_str = f"call read_indexed_dimensioned_field(file, '{var_stdname}', input_var_names(:,name_idx), "
             else:
                 # Replace vertical dimension with local name
                 call_str = "call read_field(file, " +                             \
@@ -970,7 +1051,8 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
                  ["physics_data", ["read_field", "find_input_name_idx",
                                    "no_exist_idx", "init_mark_idx",
                                    "prot_no_init_idx", "const_idx",
-                                   "read_constituent_dimensioned_field"]],
+                                   "read_constituent_dimensioned_field",
+                                   "read_indexed_dimensioned_field"]],
                  ["cam_ccpp_cap", ["ccpp_physics_suite_variables",
                                    "cam_constituents_array",
                                    "cam_model_const_properties"]],
@@ -1074,8 +1156,20 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
 
     # Loop over required variables:
     outfile.comment("Loop over all required variables and read from file if uninitialized:", 3)
-    outfile.write("do req_idx = 1, size(ccpp_required_data, 1)", 3)
+    outfile.write("suite_required_vars: do req_idx = 1, size(ccpp_required_data, 1)", 3)
     outfile.blank_line()
+
+    # Skip variables the suite sets before it reads them:
+    if set_before_use:
+        outfile.comment("Skip variables the suite sets (intent out) before " + \
+                        "any of its schemes reads them, as they need no " +    \
+                        "initial condition:", 4)
+        outfile.write("if (suite_sets_before_use(suite_names(suite_idx), " +   \
+                      "ccpp_required_data(req_idx))) then", 4)
+        outfile.write("cycle suite_required_vars", 5)
+        outfile.write("end if", 4)
+        outfile.blank_line()
+    # end if
 
     # Call input name search function:
     outfile.comment("Find IC file input name array index for required variable:", 4)
@@ -1144,14 +1238,14 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
     # End select case and required variables loop:
     outfile.write("end select !special indices", 5)
     outfile.blank_line()
-    outfile.write("end do !Suite-required variables", 3)
+    outfile.write("end do suite_required_vars", 3)
     outfile.blank_line()
 
     # Generate endrun statement for missing variables:
     outfile.comment("End simulation if there are missing input variables " +  \
                     "that are required:", 3)
     outfile.write("if (len_trim(missing_required_vars) > 0) then", 3)
-    outfile.write('call endrun("Required variables missing from registered list of input variables: "//&', 4)
+    outfile.write("call endrun('Required variables missing from registered list of input variables: '//&", 4)
     outfile.write("trim(missing_required_vars))", 5)
     outfile.write("end if", 3)
     outfile.blank_line()
@@ -1160,7 +1254,7 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.comment("End simulation if there are protected input " +          \
                     "variables that are not initialized:", 3)
     outfile.write("if (len_trim(protected_non_init_vars) > 0) then", 3)
-    outfile.write('call endrun("Required, protected input variables are not initialized: "//&', 4)
+    outfile.write("call endrun('Required, protected input variables are not initialized: '//&", 4)
     outfile.write("trim(protected_non_init_vars))", 5)
     outfile.write("end if", 3)
     outfile.blank_line()
@@ -1193,12 +1287,12 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.comment("Find array index to extract correct input names", 3)
     outfile.comment("(case-insensitive: see find_input_name_idx):", 3)
     outfile.write("const_input_idx = -1", 3)
-    outfile.write("do n=1, phys_var_num", 3)
+    outfile.write("stdname_search: do n=1, phys_var_num", 3)
     outfile.write("if(to_lower(trim(phys_var_stdnames(n))) == to_lower(trim(std_name))) then", 4)
     outfile.write("const_input_idx = n", 5)
-    outfile.write("exit", 5)
+    outfile.write("exit stdname_search", 5)
     outfile.write("end if", 4)
-    outfile.write("end do", 3)
+    outfile.write("end do stdname_search", 3)
     outfile.write("if(const_input_idx > 0) then", 3)
     outfile.comment("Don't read the variable in if it's already initialized", 4)
     outfile.write("if (is_initialized(std_name)) then", 4)
@@ -1276,24 +1370,32 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
         call_string_key = f"case ('{var_stdname}')"
 
         # Extract vertical level variable:
-        levnm, call_check_field, reason, has_constituent_read = get_dimension_info(hvar)
+        levnm, call_check_field, reason, has_constituent_read, has_indexed_read = get_dimension_info(hvar)
 
-        # If this is a constituent-indexed field, do not check it for now.
-        if has_constituent_read:
+        # Checking is not implemented for indexed-dimensioned fields.
+        if has_indexed_read:
             continue
         # end if
 
         # Set "check_field" call string:
         if call_check_field:
-            call_str = "call check_field(file, input_var_names(:,name_idx), "
+            if has_constituent_read:
+                call_str = "call check_constituent_dimensioned_field(const_props, file, input_var_names(:,name_idx), "
+            else:
+                call_str = "call check_field(file, input_var_names(:,name_idx), "
+            # end if
             if levnm is not None:
                 call_str += f"'{levnm}', "
             # end if
-            call_str += f"timestep, {var_locname}, '{var_stdname}', "
+            call_str += f"timestep, {var_locname}, "
+            if not has_constituent_read:
+                call_str += f"'{var_stdname}', "
+            # end if
             call_str += "min_difference, min_relative_value, is_first, diff_found)"
         else:
-            # For check field, don't endrun
-            call_str = f"! do nothing - '{var_locname}' can't be checked against a file because {reason}"
+            # For check field, don't endrun; still initialize diff_found for the
+            # shared check after the select-case.
+            call_str = f"diff_found = .false. ! '{var_locname}' can't be checked against a file because {reason}"
         # end if
         # Add string to dictionary:
         call_string_dict[call_string_key] = call_str
@@ -1313,6 +1415,7 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
                  ["physics_data", ["check_field", "find_input_name_idx",
                                    "no_exist_idx", "init_mark_idx",
                                    "prot_no_init_idx", "const_idx",
+                                   "check_constituent_dimensioned_field",
                                    "flush_check_field_verbose"]],
                  ["cam_ccpp_cap", ["ccpp_physics_suite_variables",
                                    "cam_constituents_array",
@@ -1419,15 +1522,16 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.write("allocate(file)", 2)
     outfile.write("call cam_pio_openfile(file, ncdata_check_loc, " +          \
                   "pio_nowrite, log_info=.false.)", 2)
+    outfile.write("const_props => cam_model_const_properties()", 2)
 
     # Loop over physics suites:
     outfile.comment("Loop over CCPP physics/chemistry suites:", 2)
     outfile.write("do suite_idx = 1, size(suite_names, 1)", 2)
     outfile.blank_line()
 
-    # Determine physics suite required variables:
-    outfile.comment("Search for all needed CCPP input variables, so " +       \
-                    "that they can be read from input file if need be:", 3)
+    # Query suite output variables to compare against the check file:
+    outfile.comment("Query CCPP output variables modified by the suite " +    \
+                    "for comparison against the check file:", 3)
     outfile.write("call ccpp_physics_suite_variables(suite_names" +           \
                   "(suite_idx), ccpp_required_data, errmsg, errflg, " +       \
                   "input_vars=.false., output_vars=.true.)", 4)
@@ -1436,7 +1540,7 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     # Loop over required variables:
     outfile.comment("Loop over all required variables as specified by CCPP suite:",
                     3)
-    outfile.write("do req_idx = 1, size(ccpp_required_data, 1)", 3)
+    outfile.write("suite_required_vars: do req_idx = 1, size(ccpp_required_data, 1)", 3)
     outfile.blank_line()
 
     # Call input name search function:
@@ -1487,7 +1591,7 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     # End select case and required variables loop:
     outfile.write("end select !special indices", 4)
     outfile.blank_line()
-    outfile.write("end do !Suite-required variables", 3)
+    outfile.write("end do suite_required_vars", 3)
     outfile.blank_line()
 
     # Deallocate ccpp_required_data array:
@@ -1501,7 +1605,6 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.blank_line()
     outfile.comment("Check constituent variables", 2)
     outfile.write("field_data_ptr => cam_constituents_array()", 2)
-    outfile.write("const_props => cam_model_const_properties()", 2)
     outfile.blank_line()
     outfile.write("do constituent_idx = 1, size(const_props)", 2)
     outfile.comment("Check if constituent standard name in registered SIMA standard names list:", 3)
@@ -1509,12 +1612,12 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.comment("Find array index to extract correct input names", 3)
     outfile.comment("(case-insensitive: see find_input_name_idx):", 3)
     outfile.write("const_input_idx = -1", 3)
-    outfile.write("do n=1, phys_var_num", 3)
+    outfile.write("stdname_search: do n=1, phys_var_num", 3)
     outfile.write("if(to_lower(trim(phys_var_stdnames(n))) == to_lower(trim(std_name))) then", 4)
     outfile.write("const_input_idx = n", 5)
-    outfile.write("exit", 5)
+    outfile.write("exit stdname_search", 5)
     outfile.write("end if", 4)
-    outfile.write("end do", 3)
+    outfile.write("end do stdname_search", 3)
     outfile.write("if(const_input_idx > 0) then", 3)
     outfile.write("call check_field(file, input_var_names(:,const_input_idx), 'lev', timestep, field_data_ptr(:,:,constituent_idx), std_name, min_difference, min_relative_value, is_first, diff_found)", 4)
     outfile.write("if (diff_found) then", 4)
@@ -1569,6 +1672,58 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
 
     # End subroutine:
     outfile.write("end subroutine physics_check_data", 1)
+
+    # ----------------------------
+
+#####
+
+def write_set_before_use_function(outfile, set_before_use):
+
+    """
+    Write the "suite_sets_before_use" function, which
+    returns .true. if a suite sets a variable (intent out)
+    before any of its schemes reads it, so that
+    "physics_read_data" can skip reading that variable.
+    <set_before_use> is the (non-empty) dictionary returned by
+    "gather_set_before_use_vars".
+    """
+
+    # Add function header:
+    outfile.write("pure logical function suite_sets_before_use(suite_name, std_name) result(sets_before_use)", 1)
+    outfile.blank_line()
+    outfile.comment("True if suite <suite_name> sets <std_name> (intent out) " + \
+                    "before any of its schemes reads it, in the phases that " + \
+                    "run after", 2)
+    outfile.comment("physics_read_data (timestep_initial, run, timestep_final), " + \
+                    "so the variable needs no initial condition:", 2)
+    outfile.blank_line()
+
+    # Write dummy variable declarations:
+    outfile.comment("Dummy arguments", 2)
+    outfile.write("character(len=*), intent(in) :: suite_name", 2)
+    outfile.write("character(len=*), intent(in) :: std_name", 2)
+    outfile.blank_line()
+
+    # Write per-suite standard name lists:
+    outfile.write("sets_before_use = .false.", 2)
+    outfile.write("select case (trim(suite_name))", 2)
+    for suite_name, stdnames in set_before_use.items():
+        outfile.write(f"case ('{suite_name}')", 3)
+        outfile.write("select case (trim(std_name))", 4)
+        for index, stdname in enumerate(stdnames):
+            prefix = "case (" if index == 0 else ""
+            suffix = ")" if index == len(stdnames)-1 else ", &"
+            outfile.write(f"{prefix}'{stdname}'{suffix}", 5,
+                          continue_line=(index > 0))
+        # end for
+        outfile.write("sets_before_use = .true.", 6)
+        outfile.write("end select", 4)
+    # end for
+    outfile.write("end select", 2)
+    outfile.blank_line()
+
+    # End function:
+    outfile.write("end function suite_sets_before_use", 1)
 
     # ----------------------------
 

@@ -90,8 +90,10 @@ module dyn_mpas_subdriver
 
         ! Initialized by `dyn_mpas_define_scalar`.
         character(strkind), allocatable :: constituent_name(:)
+        character(strkind), allocatable :: input_alias(:)
         integer, allocatable :: index_constituent_to_mpas_scalar(:)
         integer, allocatable :: index_mpas_scalar_to_constituent(:)
+        logical, allocatable :: input_status(:)
         logical, allocatable :: is_water_species(:)
 
         ! Initialized by `dyn_mpas_init_phase4`.
@@ -106,6 +108,7 @@ module dyn_mpas_subdriver
         procedure, pass, public :: init_phase2 => dyn_mpas_init_phase2
         procedure, pass, public :: init_phase3 => dyn_mpas_init_phase3
         procedure, pass, public :: define_scalar => dyn_mpas_define_scalar
+        procedure, pass :: define_scalar_field => dyn_mpas_define_scalar_field
         procedure, pass, public :: read_write_stream => dyn_mpas_read_write_stream
         procedure, pass :: init_stream_with_pool => dyn_mpas_init_stream_with_pool
         procedure, pass :: check_variable_status => dyn_mpas_check_variable_status
@@ -121,6 +124,7 @@ module dyn_mpas_subdriver
 
         procedure, pass, public :: get_constituent_name => dyn_mpas_get_constituent_name
         procedure, pass, public :: get_constituent_index => dyn_mpas_get_constituent_index
+        procedure, pass, public :: get_constituent_status => dyn_mpas_get_constituent_status
 
         procedure, pass, public :: map_mpas_scalar_index => dyn_mpas_map_mpas_scalar_index
         procedure, pass, public :: map_constituent_index => dyn_mpas_map_constituent_index
@@ -315,6 +319,12 @@ module dyn_mpas_subdriver
         var_info_type('uReconstructMeridional'          , 'real'      , 2), &
         var_info_type('uReconstructZonal'               , 'real'      , 2), &
         var_info_type('vorticity'                       , 'real'      , 2)  &
+    ]
+
+    !> This list consists of extra variables that are not defined in MPAS registry,
+    !> but are needed to support certain CAM-SIMA features.
+    type(var_info_type), parameter :: extra_var_info_list(*) = [ &
+        var_info_type('scalars_alias'                   , 'real'      , 3)  &
     ]
 contains
     !-------------------------------------------------------------------------------
@@ -762,14 +772,18 @@ contains
         ! it is operating as a dynamical core, and therefore it needs to allocate scalars separately
         ! from other Registry-defined fields. The special logic is located in `atm_setup_block`.
         ! This must be done before calling `mpas_bootstrap_framework_phase1`.
+        call self % get_pool_pointer(mpas_pool, 'cfg')
+
         if (.not. self % les_model) then
             ! No need to add an extra "phantom" constituent, `tke`.
-            call mpas_pool_add_config(self % domain_ptr % configs, 'cam_pcnst', self % number_of_constituents)
+            call mpas_pool_add_config(mpas_pool, 'cam_pcnst', self % number_of_constituents)
         else
             ! Need to add an extra "phantom" constituent, `tke`. There is additional logic
             ! for it in `dyn_mpas_define_scalar`.
-            call mpas_pool_add_config(self % domain_ptr % configs, 'cam_pcnst', self % number_of_constituents + 1)
+            call mpas_pool_add_config(mpas_pool, 'cam_pcnst', self % number_of_constituents + 1)
         end if
+
+        nullify(mpas_pool)
 
         ! Not actually used because a PIO file descriptor is directly supplied.
         mesh_filename = 'external mesh'
@@ -816,7 +830,9 @@ contains
             end if
         end if
 
-        call mpas_pool_add_dimension(self % domain_ptr % blocklist % dimensions, 'num_scalars', num_scalars)
+        call self % get_pool_pointer(mpas_pool, 'dim')
+
+        call mpas_pool_add_dimension(mpas_pool, 'num_scalars', num_scalars)
 
         nullify(mpas_pool)
         nullify(num_scalars)
@@ -840,9 +856,11 @@ contains
     !> author: Michael Duda
     !> date: 21 May 2020
     !>
-    !> Given arrays of constituent names and their corresponding waterness, which
-    !> must have sizes equal to the number of constituents used to call
-    !> `dyn_mpas_init_phase3`, this subroutine defines the scalars inside MPAS.
+    !> Given the arrays of constituent names, input aliases, and their corresponding
+    !> waterness, which must have sizes equal to the number of constituents used
+    !> to call `dyn_mpas_init_phase3`, this subroutine sanitizes input, determines
+    !> scalar dimensions, index mapping, and finishes by calling
+    !> `dyn_mpas_define_scalar_field` to define the scalars inside MPAS.
     !> Note that MPAS uses the term "scalar", but CAM-SIMA calls it "constituent".
     !> Furthermore, because MPAS expects all water scalars to appear in a
     !> contiguous index range, this subroutine may reorder the scalars to satisfy
@@ -852,14 +870,15 @@ contains
     !> Ported and refactored for CAM-SIMA. (KCW, 2024-05-19)
     !
     !-------------------------------------------------------------------------------
-    subroutine dyn_mpas_define_scalar(self, constituent_name, is_water_species)
+    subroutine dyn_mpas_define_scalar(self, constituent_name, input_alias, is_water_species)
         ! Module(s) from MPAS.
         use dyn_mpas_procedures, only: index_unique, stringify
-        use mpas_derived_types, only: field3dreal, mpas_pool_type
-        use mpas_pool_routines, only: mpas_pool_add_dimension, mpas_pool_get_field
+        use mpas_derived_types, only: mpas_pool_type
+        use mpas_pool_routines, only: mpas_pool_add_dimension
 
         class(mpas_dynamical_core_type), intent(inout) :: self
         character(*), intent(in) :: constituent_name(:)
+        character(*), intent(in) :: input_alias(:)
         logical, intent(in) :: is_water_species(:)
 
         !> Possible CCPP standard names of `qv`, which denotes water vapor mixing ratio.
@@ -882,16 +901,13 @@ contains
 
         character(*), parameter :: subname = 'dyn_mpas_subdriver::dyn_mpas_define_scalar'
         character(strkind) :: cerr
-        integer :: i, j
+        integer :: i
         integer :: ierr
         integer :: index_qv, index_qc, index_tke, index_water_start, index_water_end
-        integer :: time_level
-        type(field3dreal), pointer :: field_3d_real
         type(mpas_pool_type), pointer :: mpas_pool
 
         call self % debug_print(log_level_debug, subname // ' entered')
 
-        nullify(field_3d_real)
         nullify(mpas_pool)
 
         ! `dyn_mpas_init_phase3` must be called before this subroutine.
@@ -907,6 +923,24 @@ contains
                 subname, __LINE__)
         end if
 
+        allocate(self % input_alias(self % number_of_constituents), errmsg=cerr, stat=ierr)
+
+        if (ierr /= 0) then
+            call self % model_error('Failed to allocate input_alias' // new_line('') // &
+                'Allocation returned with ' // stringify([ierr]) // ': ' // trim(adjustl(cerr)), &
+                subname, __LINE__)
+        end if
+
+        allocate(self % input_status(self % number_of_constituents), errmsg=cerr, stat=ierr)
+
+        if (ierr /= 0) then
+            call self % model_error('Failed to allocate input_status' // new_line('') // &
+                'Allocation returned with ' // stringify([ierr]) // ': ' // trim(adjustl(cerr)), &
+                subname, __LINE__)
+        end if
+
+        self % input_status(:) = .false.
+
         allocate(self % is_water_species(self % number_of_constituents), errmsg=cerr, stat=ierr)
 
         if (ierr /= 0) then
@@ -916,6 +950,10 @@ contains
         end if
 
         ! Input sanitization.
+
+        if (size(constituent_name) /= size(input_alias)) then
+            call self % model_error('Mismatch between numbers of constituent names and their input aliases', subname, __LINE__)
+        end if
 
         if (size(constituent_name) /= size(is_water_species)) then
             call self % model_error('Mismatch between numbers of constituent names and their waterness', subname, __LINE__)
@@ -932,6 +970,7 @@ contains
                 end if
 
                 self % constituent_name(1) = mpas_scalar_qv_standard_name(1)
+                self % input_alias(1) = ''
                 self % is_water_species(1) = .true.
             else
                 ! If constituent definitions are empty and LES is enabled, `qv`, `qc`, and `tke` are the only
@@ -944,9 +983,11 @@ contains
                 end if
 
                 self % constituent_name(1) = mpas_scalar_qv_standard_name(1)
+                self % input_alias(1) = ''
                 self % is_water_species(1) = .true.
 
                 self % constituent_name(2) = mpas_scalar_qc_standard_name(1)
+                self % input_alias(2) = ''
                 self % is_water_species(2) = .true.
             end if
         else
@@ -958,28 +999,32 @@ contains
                 call self % model_error('Constituent names are too long', subname, __LINE__)
             end if
 
+            if (any(len_trim(adjustl(input_alias)) > len(self % input_alias))) then
+                call self % model_error('Input aliases are too long', subname, __LINE__)
+            end if
+
             self % constituent_name(:) = adjustl(constituent_name)
+            self % input_alias(:) = adjustl(input_alias)
             self % is_water_species(:) = is_water_species(:)
 
             if (size(self % constituent_name) /= size(index_unique(self % constituent_name))) then
                 call self % model_error('Constituent names must be unique', subname, __LINE__)
             end if
+
+            if (count(self % input_alias /= '') /= size(index_unique(pack(self % input_alias, self % input_alias /= '')))) then
+                call self % model_error('Non-empty input aliases must be unique', subname, __LINE__)
+            end if
         end if
 
-        index_qv = 0
-
         ! Lower index in `mpas_scalar_qv_standard_name` has higher precedence, with index 1 being exactly what MPAS wants.
-        set_index_qv: do i = 1, size(mpas_scalar_qv_standard_name)
-            do j = 1, self % number_of_constituents
-                if (trim(adjustl(self % constituent_name(j))) == trim(adjustl(mpas_scalar_qv_standard_name(i))) .and. &
-                    self % is_water_species(j)) then
-                    index_qv = j
+        do i = 1, size(mpas_scalar_qv_standard_name)
+            index_qv = findloc(self % constituent_name, mpas_scalar_qv_standard_name(i), dim=1, mask=self % is_water_species)
 
-                    ! The best candidate of `qv` has been found. Exit prematurely.
-                    exit set_index_qv
-                end if
-            end do
-        end do set_index_qv
+            ! The best candidate of `qv` has been found. Exit prematurely.
+            if (index_qv > 0) then
+                exit
+            end if
+        end do
 
         ! `qv` must be present in constituents as per MPAS requirements. It is a water species by definition.
         ! See `dyn_mpas_init_phase3` for details.
@@ -988,21 +1033,17 @@ contains
                 stringify(mpas_scalar_qv_standard_name) // ', and it must be a water species', subname, __LINE__)
         end if
 
-        index_qc = 0
-        index_tke = 0
-
         ! Lower index in `mpas_scalar_qc_standard_name` has higher precedence, with index 1 being exactly what MPAS wants.
-        set_index_qc: do i = 1, size(mpas_scalar_qc_standard_name)
-            do j = 1, self % number_of_constituents
-                if (trim(adjustl(self % constituent_name(j))) == trim(adjustl(mpas_scalar_qc_standard_name(i))) .and. &
-                    self % is_water_species(j)) then
-                    index_qc = j
+        do i = 1, size(mpas_scalar_qc_standard_name)
+            index_qc = findloc(self % constituent_name, mpas_scalar_qc_standard_name(i), dim=1, mask=self % is_water_species)
 
-                    ! The best candidate of `qc` has been found. Exit prematurely.
-                    exit set_index_qc
-                end if
-            end do
-        end do set_index_qc
+            ! The best candidate of `qc` has been found. Exit prematurely.
+            if (index_qc > 0) then
+                exit
+            end if
+        end do
+
+        index_tke = 0
 
         ! If LES is enabled, `qc` and `tke` must be present in constituents as per MPAS requirements.
         ! Otherwise, it is fine to not have them.
@@ -1029,27 +1070,16 @@ contains
                 subname, __LINE__)
         end if
 
-        self % index_mpas_scalar_to_constituent(:) = 0
-        j = 1
+        self % index_mpas_scalar_to_constituent(:) = [(i, i = 1, self % number_of_constituents)]
 
-        ! Place water species first as per MPAS requirements.
-        do i = 1, self % number_of_constituents
-            if (self % is_water_species(i)) then
-                self % index_mpas_scalar_to_constituent(j) = i
-                j = j + 1
-            end if
-        end do
+        ! Place water species first, then non-water species last, as per MPAS requirements.
+        self % index_mpas_scalar_to_constituent(:) = [ &
+            pack(self % index_mpas_scalar_to_constituent, self % is_water_species), &
+            pack(self % index_mpas_scalar_to_constituent, .not. self % is_water_species) &
+        ]
 
         index_water_start = 1
         index_water_end = count(self % is_water_species)
-
-        ! Place non-water species second as per MPAS requirements.
-        do i = 1, self % number_of_constituents
-            if (.not. self % is_water_species(i)) then
-                self % index_mpas_scalar_to_constituent(j) = i
-                j = j + 1
-            end if
-        end do
 
         ! Create inverse index mapping between MPAS scalars and constituent names. For example,
         ! Constituent index `i` corresponds to MPAS scalar index `index_constituent_to_mpas_scalar(i)`.
@@ -1083,18 +1113,90 @@ contains
             call self % debug_print(log_level_verbose, 'Constituent index ' // stringify([i]))
             call self % debug_print(log_level_verbose, '    Constituent name: ' // &
                 trim(self % constituent_name(i)))
+            if (self % input_alias(i) /= '') then
+                call self % debug_print(log_level_verbose, '    Input alias: ' // &
+                    trim(self % input_alias(i)))
+            end if
             call self % debug_print(log_level_verbose, '    Is water species: ' // &
                 stringify([self % is_water_species(i)]))
             call self % debug_print(log_level_verbose, '    Index mapping from constituent to MPAS scalar: ' // &
                 stringify([i]) // ' -> ' // stringify([self % index_constituent_to_mpas_scalar(i)]))
         end do
 
-        ! Define "scalars" for MPAS.
+        ! For consistency, add scalar dimensions to MPAS "dimension" pool.
+
+        call self % get_pool_pointer(mpas_pool, 'dim')
+
+        call mpas_pool_add_dimension(mpas_pool, 'index_qv', index_qv)
+        call mpas_pool_add_dimension(mpas_pool, 'index_qc', index_qc)
+        call mpas_pool_add_dimension(mpas_pool, 'index_tke', index_tke)
+        call mpas_pool_add_dimension(mpas_pool, 'moist_start', index_water_start)
+        call mpas_pool_add_dimension(mpas_pool, 'moist_end', index_water_end)
+
+        nullify(mpas_pool)
+
+        call self % debug_print(log_level_debug, 'index_qv = ' // stringify([index_qv]))
+        call self % debug_print(log_level_debug, 'index_qc = ' // stringify([index_qc]))
+        call self % debug_print(log_level_debug, 'index_tke = ' // stringify([index_tke]))
+        call self % debug_print(log_level_debug, 'moist_start = ' // stringify([index_water_start]))
+        call self % debug_print(log_level_debug, 'moist_end = ' // stringify([index_water_end]))
+
+        call self % define_scalar_field()
+
+        call self % debug_print(log_level_debug, subname // ' completed')
+    end subroutine dyn_mpas_define_scalar
+
+    !-------------------------------------------------------------------------------
+    ! subroutine dyn_mpas_define_scalar_field
+    !
+    !> summary: Define the names of constituents at run-time.
+    !> author: Kuan-Chih Wang
+    !> date: 2026-08-14
+    !>
+    !> In the context of MPAS, a "field" is a data structure that wraps around
+    !> a raw array of an intrinsic data type, along with its associated metadata.
+    !> This subroutine uses the sanitized information gathered in
+    !> `dyn_mpas_define_scalar` to actually initialize the scalar field data
+    !> structure inside MPAS. Note that MPAS uses the term "scalar", but CAM-SIMA
+    !> calls it "constituent".
+    !
+    !-------------------------------------------------------------------------------
+    subroutine dyn_mpas_define_scalar_field(self)
+        ! Module(s) from MPAS.
+        use dyn_mpas_procedures, only: stringify
+        use mpas_derived_types, only: field3dreal, mpas_pool_type
+        use mpas_pool_routines, only: mpas_pool_add_dimension, mpas_pool_add_field, mpas_pool_get_field
+
+        class(mpas_dynamical_core_type), intent(in) :: self
+
+        character(*), parameter :: subname = 'dyn_mpas_subdriver::dyn_mpas_define_scalar_field'
+        character(strkind) :: cerr
+        integer :: i, j
+        integer :: ierr
+        integer :: time_level
+        integer, pointer :: index_qv, index_qc, index_tke, index_water_start, index_water_end
+        type(field3dreal), pointer :: field_3d_real, field_3d_real_alias(:)
+        type(mpas_pool_type), pointer :: mpas_pool
+
+        call self % debug_print(log_level_debug, subname // ' entered')
+
+        nullify(index_qv, index_qc, index_tke, index_water_start, index_water_end)
+        nullify(field_3d_real, field_3d_real_alias)
+        nullify(mpas_pool)
+
+        call self % get_variable_pointer(index_qv, 'dim', 'index_qv')
+        call self % get_variable_pointer(index_qc, 'dim', 'index_qc')
+        call self % get_variable_pointer(index_tke, 'dim', 'index_tke')
+        call self % get_variable_pointer(index_water_start, 'dim', 'moist_start')
+        call self % get_variable_pointer(index_water_end, 'dim', 'moist_end')
+
+        ! Define "scalars" field for MPAS.
 
         call self % debug_print(log_level_info, 'Defining MPAS scalars')
 
         call self % get_pool_pointer(mpas_pool, 'state')
 
+        ! Add scalar dimensions to MPAS "state" pool.
         call mpas_pool_add_dimension(mpas_pool, 'index_qv', index_qv)
         call mpas_pool_add_dimension(mpas_pool, 'index_qc', index_qc)
         call mpas_pool_add_dimension(mpas_pool, 'index_tke', index_tke)
@@ -1103,6 +1205,14 @@ contains
 
         ! MPAS "state" pool has two time levels.
         time_level = 2
+
+        allocate(field_3d_real_alias(time_level), errmsg=cerr, stat=ierr)
+
+        if (ierr /= 0) then
+            call self % model_error('Failed to allocate field_3d_real_alias' // new_line('') // &
+                'Allocation returned with ' // stringify([ierr]) // ': ' // trim(adjustl(cerr)), &
+                subname, __LINE__)
+        end if
 
         do i = 1, time_level
             call mpas_pool_get_field(mpas_pool, 'scalars', field_3d_real, timelevel=i)
@@ -1120,6 +1230,10 @@ contains
                     call self % debug_print(log_level_verbose, 'MPAS scalar index ' // stringify([j]))
                     call self % debug_print(log_level_verbose, '    MPAS scalar name: ' // &
                         trim(field_3d_real % constituentnames(j)))
+                    if (self % input_alias(self % index_mpas_scalar_to_constituent(j)) /= '') then
+                        call self % debug_print(log_level_verbose, '    Input alias: ' // &
+                            trim(self % input_alias(self % index_mpas_scalar_to_constituent(j))))
+                    end if
                     call self % debug_print(log_level_verbose, '    Is water species: ' // &
                         stringify([self % is_water_species(self % index_mpas_scalar_to_constituent(j))]))
                     call self % debug_print(log_level_verbose, '    Index mapping from MPAS scalar to constituent: ' // &
@@ -1131,17 +1245,45 @@ contains
                 field_3d_real % constituentnames(index_tke) = 'tke_for_les'
             end if
 
+            ! Typically in MPAS, each constituent has a single authoritative name. However in CAM-SIMA, constituents may have
+            ! aliases for reading input. Construct an extra "scalars_alias" field in MPAS at run-time to support this feature.
+
+            ! Remember that an intrinsic assignment on a derived type works like a "shallow copy"; i.e., pointer components
+            ! on the LHS are simply pointer-assigned to the RHS. This is the desired behavior here because we want any
+            ! operations on the "scalars_alias" field to be reflected in the "scalars" field, including the underlying data.
+            field_3d_real_alias(i) = field_3d_real
+            field_3d_real_alias(i) % fieldname = 'scalars_alias'
+
+            allocate(field_3d_real_alias(i) % constituentnames(size(field_3d_real % constituentnames)), errmsg=cerr, stat=ierr)
+
+            if (ierr /= 0) then
+                call self % model_error('Failed to allocate field_3d_real_alias % constituentnames' // new_line('') // &
+                    'Allocation returned with ' // stringify([ierr]) // ': ' // trim(adjustl(cerr)), &
+                    subname, __LINE__)
+            end if
+
+            field_3d_real_alias(i) % constituentnames(:) = ''
+            field_3d_real_alias(i) % constituentnames(1:size(self % input_alias)) = &
+                adjustl(self % input_alias(self % index_mpas_scalar_to_constituent))
+
             nullify(field_3d_real)
         end do
 
+        ! Inform MPAS about the newly constructed field.
+        call self % get_pool_pointer(mpas_pool, 'all')
+
+        call mpas_pool_add_field(mpas_pool, 'scalars_alias', field_3d_real_alias)
+
+        nullify(field_3d_real_alias)
         nullify(mpas_pool)
 
-        ! Define "scalars_tend" for MPAS.
+        ! Define "scalars_tend" field for MPAS.
 
         call self % debug_print(log_level_info, 'Defining MPAS scalar tendencies')
 
         call self % get_pool_pointer(mpas_pool, 'tend')
 
+        ! Add scalar dimensions to MPAS "tend" pool.
         call mpas_pool_add_dimension(mpas_pool, 'index_qv', index_qv)
         call mpas_pool_add_dimension(mpas_pool, 'index_qc', index_qc)
         call mpas_pool_add_dimension(mpas_pool, 'index_tke', index_tke)
@@ -1183,22 +1325,8 @@ contains
 
         nullify(mpas_pool)
 
-        ! For consistency, also add dimension variables to MPAS "dimension" pool.
-
-        call mpas_pool_add_dimension(self % domain_ptr % blocklist % dimensions, 'index_qv', index_qv)
-        call mpas_pool_add_dimension(self % domain_ptr % blocklist % dimensions, 'index_qc', index_qc)
-        call mpas_pool_add_dimension(self % domain_ptr % blocklist % dimensions, 'index_tke', index_tke)
-        call mpas_pool_add_dimension(self % domain_ptr % blocklist % dimensions, 'moist_start', index_water_start)
-        call mpas_pool_add_dimension(self % domain_ptr % blocklist % dimensions, 'moist_end', index_water_end)
-
-        call self % debug_print(log_level_debug, 'index_qv = ' // stringify([index_qv]))
-        call self % debug_print(log_level_debug, 'index_qc = ' // stringify([index_qc]))
-        call self % debug_print(log_level_debug, 'index_tke = ' // stringify([index_tke]))
-        call self % debug_print(log_level_debug, 'moist_start = ' // stringify([index_water_start]))
-        call self % debug_print(log_level_debug, 'moist_end = ' // stringify([index_water_end]))
-
         call self % debug_print(log_level_debug, subname // ' completed')
-    end subroutine dyn_mpas_define_scalar
+    end subroutine dyn_mpas_define_scalar_field
 
     !-------------------------------------------------------------------------------
     ! subroutine dyn_mpas_read_write_stream
@@ -1223,14 +1351,16 @@ contains
         use mpas_pool_routines, only: mpas_pool_destroy_pool
         use mpas_stream_manager, only: postread_reindex, prewrite_reindex, postwrite_reindex
 
-        class(mpas_dynamical_core_type), intent(in) :: self
+        class(mpas_dynamical_core_type), intent(inout) :: self
         type(file_desc_t), pointer, intent(in) :: pio_file
         character(*), intent(in) :: stream_mode
         character(*), intent(in) :: stream_name
 
         character(*), parameter :: subname = 'dyn_mpas_subdriver::dyn_mpas_read_write_stream'
-        integer :: i
+        integer :: i, j
         integer :: ierr
+        logical, allocatable :: var_is_present(:)
+        logical, allocatable :: var_is_tkr_compatible(:)
         type(mpas_pool_type), pointer :: mpas_pool
         type(mpas_stream_type), pointer :: mpas_stream
         type(var_info_type), allocatable :: var_info_list(:)
@@ -1242,13 +1372,11 @@ contains
 
         call self % debug_print(log_level_info, 'Initializing stream "' // trim(adjustl(stream_name)) // '"')
 
-        call self % init_stream_with_pool(mpas_pool, mpas_stream, pio_file, stream_mode, stream_name)
+        call self % init_stream_with_pool(mpas_pool, mpas_stream, var_info_list, pio_file, stream_mode, stream_name)
 
-        if (.not. associated(mpas_pool)) then
-            call self % model_error('Failed to initialize stream "' // trim(adjustl(stream_name)) // '"', subname, __LINE__)
-        end if
-
-        if (.not. associated(mpas_stream)) then
+        if (.not. associated(mpas_pool) .or. &
+            .not. associated(mpas_stream) .or. &
+            .not. allocated(var_info_list)) then
             call self % model_error('Failed to initialize stream "' // trim(adjustl(stream_name)) // '"', subname, __LINE__)
         end if
 
@@ -1262,9 +1390,24 @@ contains
                     call self % model_error('Failed to read stream "' // trim(adjustl(stream_name)) // '"', subname, __LINE__)
                 end if
 
-                ! Exchange halo layers because new data have just been read.
-                var_info_list = parse_stream_name(stream_name)
+                ! For constituents that have just been read, update their input status accordingly.
+                do i = 1, size(var_info_list)
+                    if (trim(adjustl(var_info_list(i) % name)) == 'scalars' .or. &
+                        trim(adjustl(var_info_list(i) % name)) == 'scalars_alias') then
 
+                        call self % check_variable_status(var_is_present, var_is_tkr_compatible, pio_file, var_info_list(i))
+
+                        ! Note that when `self % les_model` is `.true.`, `size(var_is_present)` is 1
+                        ! greater than `self % number_of_constituents` due to the presence of `tke`.
+                        do j = 1, self % number_of_constituents
+                            if (var_is_present(j) .and. var_is_tkr_compatible(j)) then
+                                self % input_status(self % index_mpas_scalar_to_constituent(j)) = .true.
+                            end if
+                        end do
+                    end if
+                end do
+
+                ! Exchange halo layers because new data have just been read.
                 do i = 1, size(var_info_list)
                     call self % exchange_halo(var_info_list(i) % name)
                 end do
@@ -1324,12 +1467,13 @@ contains
     !> (related) variables, while the concept of a "stream" resembles a file.
     !> This subroutine initializes an MPAS stream with an accompanying MPAS pool by
     !> adding variable and attribute information to them. After that, MPAS is ready
-    !> to perform IO on them.
+    !> to perform IO on them. For convenience, the returned `var_info_list` contains
+    !> only the variables that are actually in `mpas_pool` and `mpas_stream`.
     !> Analogous to the `build_stream` and `mpas_stream_mgr_add_field`
     !> subroutines in MPAS stream manager.
     !
     !-------------------------------------------------------------------------------
-    subroutine dyn_mpas_init_stream_with_pool(self, mpas_pool, mpas_stream, pio_file, stream_mode, stream_name)
+    subroutine dyn_mpas_init_stream_with_pool(self, mpas_pool, mpas_stream, var_info_list, pio_file, stream_mode, stream_name)
         ! Module(s) from external libraries.
         use pio, only: file_desc_t, pio_file_is_open
         ! Module(s) from MPAS.
@@ -1345,6 +1489,7 @@ contains
         class(mpas_dynamical_core_type), intent(in) :: self
         type(mpas_pool_type), pointer, intent(out) :: mpas_pool
         type(mpas_stream_type), pointer, intent(out) :: mpas_stream
+        type(var_info_type), allocatable, intent(out) :: var_info_list(:)
         type(file_desc_t), pointer, intent(in) :: pio_file
         character(*), intent(in) :: stream_mode
         character(*), intent(in) :: stream_name
@@ -1360,6 +1505,7 @@ contains
         integer :: i
         integer :: ierr
         integer :: stream_format
+        logical, allocatable :: var_info_mask(:)
         !> Whether a variable is present on the file (i.e., `pio_file`).
         logical, allocatable :: var_is_present(:)
         !> Whether a variable is type, kind, and rank compatible with what MPAS expects on the file (i.e., `pio_file`).
@@ -1376,7 +1522,6 @@ contains
         type(field3dreal), pointer :: field_3d_real
         type(field4dreal), pointer :: field_4d_real
         type(field5dreal), pointer :: field_5d_real
-        type(var_info_type), allocatable :: var_info_list(:)
 
         call self % debug_print(log_level_debug, subname // ' entered')
 
@@ -1442,6 +1587,16 @@ contains
 
         var_info_list = parse_stream_name(stream_name)
 
+        allocate(var_info_mask(size(var_info_list)), errmsg=cerr, stat=ierr)
+
+        if (ierr /= 0) then
+            call self % model_error('Failed to allocate var_info_mask' // new_line('') // &
+                'Allocation returned with ' // stringify([ierr]) // ': ' // trim(adjustl(cerr)), &
+                subname, __LINE__)
+        end if
+
+        var_info_mask(:) = .true.
+
         ! Add variables contained in `var_info_list` to stream.
         do i = 1, size(var_info_list)
             call self % debug_print(log_level_debug, 'var_info_list(' // stringify([i]) // ') % name = ' // &
@@ -1461,12 +1616,16 @@ contains
                     call self % debug_print(log_level_verbose, 'Skipping variable "' // trim(adjustl(var_info_list(i) % name)) // &
                         '" due to not present')
 
+                    var_info_mask(i) = .false.
+
                     cycle
                 end if
 
                 if (any(var_is_present .and. .not. var_is_tkr_compatible)) then
                     call self % debug_print(log_level_verbose, 'Skipping variable "' // trim(adjustl(var_info_list(i) % name)) // &
                         '" due to not TKR compatible')
+
+                    var_info_mask(i) = .false.
 
                     cycle
                 end if
@@ -1657,6 +1816,10 @@ contains
             end if
         end do
 
+        var_info_list = pack(var_info_list, var_info_mask)
+
+        deallocate(var_info_mask)
+
         if (trim(adjustl(stream_mode)) == 'w' .or. trim(adjustl(stream_mode)) == 'write') then
             ! Add MPAS-specific attributes to stream.
 
@@ -1824,6 +1987,8 @@ contains
                 allocate(var_info_list, source=restart_var_info_list)
             case ('output')
                 allocate(var_info_list, source=output_var_info_list)
+            case ('extra')
+                allocate(var_info_list, source=extra_var_info_list)
             case default
                 allocate(var_info_list(0))
 
@@ -1852,6 +2017,13 @@ contains
 
                 if (any(var_name_list == trim(adjustl(stream_name_fragment)))) then
                     var_info_list_buffer = pack(output_var_info_list, var_name_list == trim(adjustl(stream_name_fragment)))
+                    var_info_list = [var_info_list, var_info_list_buffer]
+                end if
+
+                var_name_list = extra_var_info_list % name
+
+                if (any(var_name_list == trim(adjustl(stream_name_fragment)))) then
+                    var_info_list_buffer = pack(extra_var_info_list, var_name_list == trim(adjustl(stream_name_fragment)))
                     var_info_list = [var_info_list, var_info_list_buffer]
                 end if
         end select
@@ -1898,7 +2070,9 @@ contains
         character(strkind), allocatable :: var_name_list(:)
         integer :: i
         integer :: ierr
+        integer :: var_expected_rank
         integer :: varid, varndims, vartype
+        logical :: var_has_time_dimension, var_is_character, var_is_var_array
         type(field0dchar), pointer :: field_0d_char
         type(field1dchar), pointer :: field_1d_char
         type(field0dinteger), pointer :: field_0d_integer
@@ -1927,6 +2101,8 @@ contains
         nullify(field_4d_real)
         nullify(field_5d_real)
 
+        var_is_character = (trim(adjustl(var_info % type)) == 'character')
+
         ! Extract a list of variable names to check on the file.
         ! For an ordinary variable, this list just contains its name.
         ! For a variable array, this list contains the names of its constituent parts.
@@ -1942,7 +2118,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_0d_char % isvararray .and. associated(field_0d_char % constituentnames)) then
+                        var_has_time_dimension = field_0d_char % hastimedimension
+                        var_is_var_array = field_0d_char % isvararray
+
+                        if (var_is_var_array .and. associated(field_0d_char % constituentnames)) then
                             allocate(var_name_list(size(field_0d_char % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -1964,7 +2143,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_1d_char % isvararray .and. associated(field_1d_char % constituentnames)) then
+                        var_has_time_dimension = field_1d_char % hastimedimension
+                        var_is_var_array = field_1d_char % isvararray
+
+                        if (var_is_var_array .and. associated(field_1d_char % constituentnames)) then
                             allocate(var_name_list(size(field_1d_char % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -1992,7 +2174,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_0d_integer % isvararray .and. associated(field_0d_integer % constituentnames)) then
+                        var_has_time_dimension = field_0d_integer % hastimedimension
+                        var_is_var_array = field_0d_integer % isvararray
+
+                        if (var_is_var_array .and. associated(field_0d_integer % constituentnames)) then
                             allocate(var_name_list(size(field_0d_integer % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2014,7 +2199,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_1d_integer % isvararray .and. associated(field_1d_integer % constituentnames)) then
+                        var_has_time_dimension = field_1d_integer % hastimedimension
+                        var_is_var_array = field_1d_integer % isvararray
+
+                        if (var_is_var_array .and. associated(field_1d_integer % constituentnames)) then
                             allocate(var_name_list(size(field_1d_integer % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2036,7 +2224,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_2d_integer % isvararray .and. associated(field_2d_integer % constituentnames)) then
+                        var_has_time_dimension = field_2d_integer % hastimedimension
+                        var_is_var_array = field_2d_integer % isvararray
+
+                        if (var_is_var_array .and. associated(field_2d_integer % constituentnames)) then
                             allocate(var_name_list(size(field_2d_integer % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2058,7 +2249,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_3d_integer % isvararray .and. associated(field_3d_integer % constituentnames)) then
+                        var_has_time_dimension = field_3d_integer % hastimedimension
+                        var_is_var_array = field_3d_integer % isvararray
+
+                        if (var_is_var_array .and. associated(field_3d_integer % constituentnames)) then
                             allocate(var_name_list(size(field_3d_integer % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2086,7 +2280,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_0d_real % isvararray .and. associated(field_0d_real % constituentnames)) then
+                        var_has_time_dimension = field_0d_real % hastimedimension
+                        var_is_var_array = field_0d_real % isvararray
+
+                        if (var_is_var_array .and. associated(field_0d_real % constituentnames)) then
                             allocate(var_name_list(size(field_0d_real % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2108,7 +2305,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_1d_real % isvararray .and. associated(field_1d_real % constituentnames)) then
+                        var_has_time_dimension = field_1d_real % hastimedimension
+                        var_is_var_array = field_1d_real % isvararray
+
+                        if (var_is_var_array .and. associated(field_1d_real % constituentnames)) then
                             allocate(var_name_list(size(field_1d_real % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2130,7 +2330,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_2d_real % isvararray .and. associated(field_2d_real % constituentnames)) then
+                        var_has_time_dimension = field_2d_real % hastimedimension
+                        var_is_var_array = field_2d_real % isvararray
+
+                        if (var_is_var_array .and. associated(field_2d_real % constituentnames)) then
                             allocate(var_name_list(size(field_2d_real % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2152,7 +2355,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_3d_real % isvararray .and. associated(field_3d_real % constituentnames)) then
+                        var_has_time_dimension = field_3d_real % hastimedimension
+                        var_is_var_array = field_3d_real % isvararray
+
+                        if (var_is_var_array .and. associated(field_3d_real % constituentnames)) then
                             allocate(var_name_list(size(field_3d_real % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2174,7 +2380,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_4d_real % isvararray .and. associated(field_4d_real % constituentnames)) then
+                        var_has_time_dimension = field_4d_real % hastimedimension
+                        var_is_var_array = field_4d_real % isvararray
+
+                        if (var_is_var_array .and. associated(field_4d_real % constituentnames)) then
                             allocate(var_name_list(size(field_4d_real % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2196,7 +2405,10 @@ contains
                                 '"', subname, __LINE__)
                         end if
 
-                        if (field_5d_real % isvararray .and. associated(field_5d_real % constituentnames)) then
+                        var_has_time_dimension = field_5d_real % hastimedimension
+                        var_is_var_array = field_5d_real % isvararray
+
+                        if (var_is_var_array .and. associated(field_5d_real % constituentnames)) then
                             allocate(var_name_list(size(field_5d_real % constituentnames)), errmsg=cerr, stat=ierr)
 
                             if (ierr /= 0) then
@@ -2261,6 +2473,12 @@ contains
         call self % debug_print(log_level_verbose, 'Checking variable "' // trim(adjustl(var_info % name)) // &
             '" for presence and TKR compatibility')
 
+        ! Derive the expected variable rank according to the internal IO logic of MPAS.
+        var_expected_rank = var_info % rank
+        var_expected_rank = merge(var_expected_rank + 1, var_expected_rank, var_has_time_dimension)
+        var_expected_rank = merge(var_expected_rank + 1, var_expected_rank, var_is_character)
+        var_expected_rank = merge(var_expected_rank - 1, var_expected_rank, var_is_var_array)
+
         do i = 1, size(var_name_list)
             ! Check if the variable is present on the file.
             ierr = pio_inq_varid(pio_file, trim(adjustl(var_name_list(i))), varid)
@@ -2310,7 +2528,7 @@ contains
                 cycle
             end if
 
-            if (varndims /= var_info % rank) then
+            if (varndims /= var_expected_rank) then
                 cycle
             end if
 
@@ -3046,13 +3264,17 @@ contains
 
         ! Some additional "scratch" fields are needed for interoperability with CAM-SIMA, but they are not initialized by
         ! `mpas_atm_dynamics_init`. Initialize them below.
-        call mpas_pool_get_field(self % domain_ptr % blocklist % allfields, 'tend_uzonal', field_2d_real, timelevel=1)
+        call self % get_pool_pointer(mpas_pool, 'all')
+
+        call mpas_pool_get_field(mpas_pool, 'tend_uzonal', field_2d_real, timelevel=1)
         call mpas_allocate_scratch_field(field_2d_real)
         nullify(field_2d_real)
 
-        call mpas_pool_get_field(self % domain_ptr % blocklist % allfields, 'tend_umerid', field_2d_real, timelevel=1)
+        call mpas_pool_get_field(mpas_pool, 'tend_umerid', field_2d_real, timelevel=1)
         call mpas_allocate_scratch_field(field_2d_real)
         nullify(field_2d_real)
+
+        nullify(mpas_pool)
 
         call self % debug_print(log_level_debug, subname // ' completed')
 
@@ -3197,7 +3419,7 @@ contains
         use mpas_atm_halos, only: atm_destroy_halo_groups, exchange_halo_group
         use mpas_atm_threading, only: mpas_atm_threading_finalize
         use mpas_decomp, only: mpas_decomp_destroy_decomp_list
-        use mpas_derived_types, only: field2dreal
+        use mpas_derived_types, only: field2dreal, field3dreal, mpas_pool_type
         use mpas_field_routines, only: mpas_deallocate_scratch_field
         use mpas_framework, only: mpas_framework_finalize
         use mpas_log, only: mpas_log_finalize
@@ -3210,22 +3432,40 @@ contains
         character(*), parameter :: subname = 'dyn_mpas_subdriver::dyn_mpas_final'
         integer :: ierr
         type(field2dreal), pointer :: field_2d_real
+        type(field3dreal), pointer :: field_3d_real
+        type(mpas_pool_type), pointer :: mpas_pool
 
         call self % debug_print(log_level_debug, subname // ' entered')
 
         nullify(field_2d_real)
+        nullify(field_3d_real)
+        nullify(mpas_pool)
+
+        call self % get_pool_pointer(mpas_pool, 'all')
 
         ! First, wind down MPAS dynamical core by calling its own finalization procedures.
 
         ! Some additional "scratch" fields are needed for interoperability with CAM-SIMA, but they are not finalized by
         ! `mpas_atm_dynamics_finalize`. Finalize them below.
-        call mpas_pool_get_field(self % domain_ptr % blocklist % allfields, 'tend_uzonal', field_2d_real, timelevel=1)
+        call mpas_pool_get_field(mpas_pool, 'tend_uzonal', field_2d_real, timelevel=1)
         call mpas_deallocate_scratch_field(field_2d_real)
         nullify(field_2d_real)
 
-        call mpas_pool_get_field(self % domain_ptr % blocklist % allfields, 'tend_umerid', field_2d_real, timelevel=1)
+        call mpas_pool_get_field(mpas_pool, 'tend_umerid', field_2d_real, timelevel=1)
         call mpas_deallocate_scratch_field(field_2d_real)
         nullify(field_2d_real)
+
+        call mpas_pool_get_field(mpas_pool, 'scalars_alias', field_3d_real, timelevel=1)
+        deallocate(field_3d_real % constituentnames)
+        nullify(field_3d_real % array, field_3d_real % attlists, field_3d_real % constituentnames)
+        nullify(field_3d_real)
+
+        call mpas_pool_get_field(mpas_pool, 'scalars_alias', field_3d_real, timelevel=2)
+        deallocate(field_3d_real % constituentnames)
+        nullify(field_3d_real % array, field_3d_real % attlists, field_3d_real % constituentnames)
+        nullify(field_3d_real)
+
+        nullify(mpas_pool)
 
         call self % debug_print(log_level_info, 'Finalizing dynamics')
 
@@ -3299,8 +3539,10 @@ contains
 
         ! Initialized by `dyn_mpas_define_scalar`.
         deallocate(self % constituent_name)
+        deallocate(self % input_alias)
         deallocate(self % index_constituent_to_mpas_scalar)
         deallocate(self % index_mpas_scalar_to_constituent)
+        deallocate(self % input_status)
         deallocate(self % is_water_species)
 
         ! Initialized by `dyn_mpas_init_phase3`.
@@ -3338,17 +3580,15 @@ contains
         integer, intent(in) :: constituent_index
         character(:), allocatable :: constituent_name
 
+        constituent_name = ''
+
         ! Catch segmentation fault.
         if (.not. allocated(self % constituent_name)) then
-            constituent_name = ''
-
             return
         end if
 
         if (constituent_index < lbound(self % constituent_name, 1) .or. &
             constituent_index > ubound(self % constituent_name, 1)) then
-            constituent_name = ''
-
             return
         end if
 
@@ -3373,10 +3613,10 @@ contains
 
         integer :: i
 
+        constituent_index = 0
+
         ! Catch segmentation fault.
         if (.not. allocated(self % constituent_name)) then
-            constituent_index = 0
-
             return
         end if
 
@@ -3387,9 +3627,54 @@ contains
                 return
             end if
         end do
-
-        constituent_index = 0
     end function dyn_mpas_get_constituent_index
+
+    !-------------------------------------------------------------------------------
+    ! function dyn_mpas_get_constituent_status
+    !
+    !> summary: Query constituent status by its index.
+    !> author: Kuan-Chih Wang
+    !> date: 2026-11-02
+    !>
+    !> This function returns the constituent status that corresponds to the given
+    !> constituent index. The constituent status is one of the following:
+    !> * "unallocated": Constituents have not been allocated yet.
+    !> * "allocated": Constituents have been allocated by `dyn_mpas_init_phase3`,
+    !>   but have not been defined yet.
+    !> * "defined": Constituents have been defined by `dyn_mpas_define_scalar`,
+    !>   but this constituent has not been read from an input stream yet.
+    !> * "initialized": This constituent has been read from an input stream by
+    !>   `dyn_mpas_read_write_stream`.
+    !> In case of errors, an empty character string is produced.
+    !
+    !-------------------------------------------------------------------------------
+    pure function dyn_mpas_get_constituent_status(self, constituent_index) result(constituent_status)
+        class(mpas_dynamical_core_type), intent(in) :: self
+        integer, intent(in) :: constituent_index
+        character(:), allocatable :: constituent_status
+
+        constituent_status = 'unallocated'
+
+        if (self % number_of_constituents > 0) then
+            ! Catch segmentation fault.
+            if (constituent_index < 1 .or. &
+                constituent_index > self % number_of_constituents) then
+                constituent_status = ''
+
+                return
+            end if
+
+            constituent_status = 'allocated'
+
+            if (allocated(self % input_status)) then
+                constituent_status = 'defined'
+
+                if (self % input_status(constituent_index)) then
+                    constituent_status = 'initialized'
+                end if
+            end if
+        end if
+    end function dyn_mpas_get_constituent_status
 
     !-------------------------------------------------------------------------------
     ! function dyn_mpas_map_mpas_scalar_index

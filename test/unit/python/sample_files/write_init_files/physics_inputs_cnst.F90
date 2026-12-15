@@ -33,7 +33,7 @@ contains
       use spmd_utils,                only: masterproc
       use shr_kind_mod,              only: SHR_KIND_CS, SHR_KIND_CL, SHR_KIND_CX
       use physics_data,              only: read_field, find_input_name_idx, no_exist_idx, init_mark_idx, prot_no_init_idx, const_idx
-      use physics_data,              only: read_constituent_dimensioned_field
+      use physics_data,              only: read_constituent_dimensioned_field, read_indexed_dimensioned_field
       use cam_ccpp_cap,              only: ccpp_physics_suite_variables, cam_constituents_array, cam_model_const_properties
       use ccpp_kinds,                only: kind_phys
       use string_utils,              only: to_lower, to_upper
@@ -108,7 +108,7 @@ contains
             call ccpp_physics_suite_variables(suite_names(suite_idx), ccpp_required_data, errmsg, errflg, input_vars=.true., output_vars=.false.)
 
          ! Loop over all required variables and read from file if uninitialized:
-         do req_idx = 1, size(ccpp_required_data, 1)
+         suite_required_vars: do req_idx = 1, size(ccpp_required_data, 1)
 
             ! Find IC file input name array index for required variable:
             name_idx = find_input_name_idx(ccpp_required_data(req_idx), use_init_variables, constituent_idx)
@@ -156,17 +156,17 @@ contains
                   end select !read variables
                end select !special indices
 
-         end do !Suite-required variables
+         end do suite_required_vars
 
          ! End simulation if there are missing input variables that are required:
          if (len_trim(missing_required_vars) > 0) then
-            call endrun("Required variables missing from registered list of input variables: "//&
+            call endrun('Required variables missing from registered list of input variables: '//&
                trim(missing_required_vars))
          end if
 
          ! End simulation if there are protected input variables that are not initialized:
          if (len_trim(protected_non_init_vars) > 0) then
-            call endrun("Required, protected input variables are not initialized: "//&
+            call endrun('Required, protected input variables are not initialized: '//&
                trim(protected_non_init_vars))
          end if
 
@@ -191,12 +191,12 @@ contains
          ! Find array index to extract correct input names
          ! (case-insensitive: see find_input_name_idx):
          const_input_idx = -1
-         do n=1, phys_var_num
+         stdname_search: do n=1, phys_var_num
             if(to_lower(trim(phys_var_stdnames(n))) == to_lower(trim(std_name))) then
                const_input_idx = n
-               exit
+               exit stdname_search
             end if
-         end do
+         end do stdname_search
          if(const_input_idx > 0) then
             ! Don't read the variable in if it's already initialized
             if (is_initialized(std_name)) then
@@ -238,7 +238,7 @@ contains
       use cam_abortutils,            only: endrun
       use shr_kind_mod,              only: SHR_KIND_CS, SHR_KIND_CL, SHR_KIND_CX
       use physics_data,              only: check_field, find_input_name_idx, no_exist_idx, init_mark_idx, prot_no_init_idx, const_idx
-      use physics_data,              only: flush_check_field_verbose
+      use physics_data,              only: check_constituent_dimensioned_field, flush_check_field_verbose
       use cam_ccpp_cap,              only: ccpp_physics_suite_variables, cam_constituents_array, cam_model_const_properties
       use cam_constituents,          only: const_get_index
       use ccpp_kinds,                only: kind_phys
@@ -315,14 +315,15 @@ contains
       end if
       allocate(file)
       call cam_pio_openfile(file, ncdata_check_loc, pio_nowrite, log_info=.false.)
+      const_props => cam_model_const_properties()
       ! Loop over CCPP physics/chemistry suites:
       do suite_idx = 1, size(suite_names, 1)
 
-         ! Search for all needed CCPP input variables, so that they can be read from input file if need be:
+         ! Query CCPP output variables modified by the suite for comparison against the check file:
             call ccpp_physics_suite_variables(suite_names(suite_idx), ccpp_required_data, errmsg, errflg, input_vars=.false., output_vars=.true.)
 
          ! Loop over all required variables as specified by CCPP suite:
-         do req_idx = 1, size(ccpp_required_data, 1)
+         suite_required_vars: do req_idx = 1, size(ccpp_required_data, 1)
 
             ! Find IC file input name array index for required variable:
             name_idx = find_input_name_idx(ccpp_required_data(req_idx), .true., constituent_idx)
@@ -358,7 +359,7 @@ contains
                   end if
             end select !special indices
 
-         end do !Suite-required variables
+         end do suite_required_vars
 
          ! Deallocate required variables array for use in next suite:
          deallocate(ccpp_required_data)
@@ -367,7 +368,6 @@ contains
 
       ! Check constituent variables
       field_data_ptr => cam_constituents_array()
-      const_props => cam_model_const_properties()
 
       do constituent_idx = 1, size(const_props)
          ! Check if constituent standard name in registered SIMA standard names list:
@@ -375,12 +375,12 @@ contains
          ! Find array index to extract correct input names
          ! (case-insensitive: see find_input_name_idx):
          const_input_idx = -1
-         do n=1, phys_var_num
+         stdname_search: do n=1, phys_var_num
             if(to_lower(trim(phys_var_stdnames(n))) == to_lower(trim(std_name))) then
                const_input_idx = n
-               exit
+               exit stdname_search
             end if
-         end do
+         end do stdname_search
          if(const_input_idx > 0) then
             call check_field(file, input_var_names(:,const_input_idx), 'lev', timestep, field_data_ptr(:,:,constituent_idx), std_name, &
                 min_difference, min_relative_value, is_first, diff_found)

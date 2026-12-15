@@ -1383,7 +1383,7 @@ class AtmInParamGen(ParamGen):
 
                     #Now parse the line:
                     if "=" in line and (line.strip()[0] != "=") and not (is_array and is_continue_line):
-                        line_ss   = line.split("=")       # Split line into before/after equals sign
+                        line_ss   = line.split("=", 1)    # Split only on first '=' (key=value separator)
                         var_str   = (line_ss[0]).strip()  # the first element is the variable name
 
                         #Check if this variable is an array, and if so,
@@ -1410,7 +1410,7 @@ class AtmInParamGen(ParamGen):
                         #End if (array indices)
 
                         #Extract value string:
-                        val_str   = ' '.join(line_ss[1:]).strip() # the rest is the value string
+                        val_str   = line_ss[1].strip() # the rest is the value string
 
                         #Check if value string ends in array continuation:
                         if is_array:
@@ -1480,12 +1480,16 @@ class AtmInParamGen(ParamGen):
         #End if
     ####
 
-    def write(self, output_path):
+    def write(self, output_path, groups=None):
 
         """
         Write data to Fortran namelist file.
         ----------
         output_path   -> path (str) to Fortran namelist (atm_in) file
+
+        groups        -> optional collection of namelist group names;
+                         when given, only these groups are written (used
+                         to split coupler-read groups into drv_flds_in)
 
         """
 
@@ -1503,6 +1507,10 @@ class AtmInParamGen(ParamGen):
         with open(os.path.join(output_path), 'w', encoding='utf-8') as atm_in_fil:
             #Loop through namelist groups in alphabetical order:
             for nml_group in sorted(self._data):
+                #Skip groups not selected for this file:
+                if groups is not None and nml_group not in groups:
+                    continue
+                #End if
                 # Write namelist group:
                 atm_in_fil.write("&"+nml_group+"\n")
 
