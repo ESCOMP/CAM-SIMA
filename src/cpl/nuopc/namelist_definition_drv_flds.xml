@@ -113,10 +113,14 @@
       deposition velocities. The atmosphere reads its own copy via
       gas_deposition_dep_data_file (chem_dep_data); point both at the
       same file.
-      Default: UNSET
+      The default must stay empty (or 'NONE'), never a placeholder:
+      shr_drydep_readnl calls shr_drydep_init unconditionally, even when
+      drydep_list is empty, and shr_drydep_init opens any other value
+      with netCDF, aborting the run.
+      Default: '' (gas dry deposition off)
     </desc>
     <values>
-      <value>UNSET</value>
+      <value>''</value>
     </values>
   </entry>
 
@@ -144,11 +148,12 @@
     <group>megan_emis_nl</group>
     <desc>
       Dataset of MEGAN emission factors per compound class and plant
-      functional type, read by CLM. Unused when megan_specifier is empty.
-      Default: UNSET
+      functional type, read by CLM. Unused when megan_specifier is empty;
+      the empty default matches shr_megan_mod's own initialization.
+      Default: '' (no factors file)
     </desc>
     <values>
-      <value>UNSET</value>
+      <value>''</value>
     </values>
   </entry>
 
