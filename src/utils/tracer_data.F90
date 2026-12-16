@@ -141,9 +141,8 @@ module tracer_data
     type(var_desc_t)           :: nextfnameid          ! pio restart file var id
   end type trc_restart_entry
 
-  ! Sized for full-chemistry configs: trop_strat mechanisms open ~100 stream
-  ! files (srf_emis + ext_frc + lower boundary), and entries are ~1 KB each,
-  ! so a generous capacity removes the overflow failure class outright.
+  ! Chemistry mechanism emissions have multiple streams per species,
+  ! set a large size to avoid crashes.
   integer, parameter :: max_trc_restart_entries = 1000
   type(trc_restart_entry) :: trc_restart_entries(max_trc_restart_entries)
   integer :: num_trc_restart_entries = 0
