@@ -1414,8 +1414,13 @@ class AtmInParamGen(ParamGen):
 
                         #Check if value string ends in array continuation:
                         if is_array:
+                            if not val_str:
+                                #A bare "var =" with the array elements starting
+                                #on the next line is valid namelist input, so
+                                #treat it as the start of an array continuation:
+                                is_continue_line = True
                             #Check if the string ends in a comma (,):
-                            if val_str.strip()[-1] == ",":
+                            elif val_str[-1] == ",":
                                 #If so, then make "array_continue_line" fully true:
                                 is_continue_line = True
                             #End if

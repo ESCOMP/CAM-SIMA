@@ -1159,6 +1159,56 @@ class AtmInParamGenTestRoutine(unittest.TestCase):
 
     #+++++++++++++++++++++++++++++++++++++++++++++++++
 
+    def test_user_nl_array_bare_equals_line(self):
+
+        """
+        Check that a user_nl_cam array assignment whose elements all start
+        on the line after the equals sign (a bare "var =" line, which is
+        valid namelist input) is parsed as an array continuation instead
+        of raising an IndexError.
+        """
+
+        # Create fake CIME case:
+        fcase = FakeCase()
+
+        # Get XML file path:
+        xml_test_fil = os.path.join(_SAMPLES_DIR, "test_third_nml_def.xml")
+
+        # Create the ParamGen object:
+        pg_test = AtmInParamGen.from_namelist_xml(xml_test_fil)
+
+        # Create temporary user_nl_cam file with a bare "var =" line:
+        with open("user_nl_tmp", "w", encoding='utf-8') as nl_file:
+            nl_file.write("swedish_chef =\n")
+            nl_file.write(" 'bork',\n")
+            nl_file.write(" 'bork bork'\n")
+        # End with
+
+        # Attempt to append user_nl_cam file:
+        pg_test.append_user_nl_file("user_nl_tmp")
+
+        # Set all ParamGen namelist values:
+        pg_test.reduce_atm_in(fcase, {})
+
+        # Create test atm_in namelist file name:
+        test_output = os.path.join(_TMP_DIR, "test_bare_equals_atm_in")
+
+        # Create CAM namelist using CIME's nmlgen routine:
+        pg_test.write(test_output)
+
+        # Check that both array elements made it into the output file:
+        with open(test_output, "r", encoding='utf-8') as out_file:
+            out_contents = out_file.read()
+        # End with
+        amsg = f"{test_output} is missing array elements from the bare-equals assignment"
+        self.assertIn("'bork',", out_contents, msg=amsg)
+        self.assertIn("'bork bork'", out_contents, msg=amsg)
+
+        #Remove temporary user_nl_cam file
+        os.remove("user_nl_tmp")
+
+    #+++++++++++++++++++++++++++++++++++++++++++++++++
+
     def test_write_groups_filter(self):
 
         """
