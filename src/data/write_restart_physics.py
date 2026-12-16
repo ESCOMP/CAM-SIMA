@@ -348,7 +348,6 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
     outfile.comment("Local variables", 2)
     outfile.write(f"integer                          :: dims({len(dimensions_dict)})", 2)
     outfile.write("integer                          :: grid_decomp", 2)
-    outfile.write("integer                          :: field_shape(2)", 2)
     outfile.write("integer                          :: constituent_idx", 2)
     outfile.write("integer                          :: nonadvected_idx", 2)
     outfile.write("logical                          :: advected", 2)
@@ -371,16 +370,19 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
             outfile.comment("Handle horizontal-only field", 2)
             outfile.write(f"call cam_grid_write_dist_array(file, grid_decomp, [dims(1)], [num_global_phys_cols], {key}, {desc_name})", 2)
         elif len(value["dims"]) > 1:
+            # Pass the file shape as an array constructor sized to this variable's rank,
+            # so that any number of non-horizontal dimensions is supported.
             dimstr = '['
+            shapestr = '['
             for index, dim in enumerate(value["dims"]):
                 dimstr = f"{dimstr}dims({dimensions_dict[dim.split(':')[1]]['index']}),"
                 if 'horizontal_dimension' in dim:
-                    outfile.write("field_shape(1) = num_global_phys_cols", 2)
+                    shapestr = f"{shapestr}num_global_phys_cols, "
                 else:
-                    outfile.write(f"field_shape({index + 1}) = size({key}, {index + 1})", 2)
+                    shapestr = f"{shapestr}size({key}, {index + 1}), "
                 # end if
             # end if
-            outfile.write(f"call cam_grid_write_dist_array(file, grid_decomp, {dimstr[:-1]}], field_shape, {key}, {desc_name})", 2)
+            outfile.write(f"call cam_grid_write_dist_array(file, grid_decomp, {dimstr[:-1]}], {shapestr[:-2]}], {key}, {desc_name})", 2)
         # end if
     # end for
 
@@ -406,14 +408,12 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
     outfile.write("if (.not. allocated(cnst_desc)) then", 2)
     outfile.write("return", 3)
     outfile.write("end if", 2)
-    outfile.write("field_shape(1) = num_global_phys_cols", 2)
-    outfile.write("field_shape(2) = pver", 2)
     outfile.write("nonadvected_idx = 1", 2)
     outfile.write("field_data_ptr => cam_constituents_array()", 2)
     outfile.write("do constituent_idx = 1, num_constituents", 2)
     outfile.write("call const_props(constituent_idx)%is_advected(advected)", 3)
     outfile.write("if (.not. advected) then", 3)
-    outfile.write("call cam_grid_write_dist_array(file, grid_decomp, [dims(1), dims(2)], field_shape, field_data_ptr(:,:,constituent_idx), cnst_desc(nonadvected_idx))", 4)
+    outfile.write("call cam_grid_write_dist_array(file, grid_decomp, [dims(1), dims(2)], [num_global_phys_cols, pver], field_data_ptr(:,:,constituent_idx), cnst_desc(nonadvected_idx))", 4)
     outfile.write("nonadvected_idx = nonadvected_idx + 1", 4)
     outfile.write("end if", 3)
     outfile.write("end do", 2)
