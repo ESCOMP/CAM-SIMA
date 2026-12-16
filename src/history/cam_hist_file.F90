@@ -912,13 +912,16 @@ contains
 
    ! ========================================================================
 
-   subroutine config_overwrite_restart_info(this, frames, file_names, beg_time)
+   subroutine config_overwrite_restart_info(this, frames, file_names, beg_time, last_month_written, &
+                   last_year_written)
       use cam_abortutils, only: check_allocate
       ! Dummy arguments
       class(hist_file_t), intent(inout) :: this
       integer,               intent(in) :: frames
       character(len=*),      intent(in) :: file_names(:)
       real(r8),              intent(in) :: beg_time
+      integer,               intent(in) :: last_month_written
+      integer,               intent(in) :: last_year_written
       ! Local variables
       integer :: file_idx, ierr
       character(len=cl) :: errmsg
@@ -927,6 +930,8 @@ contains
       this%num_samples = frames
       this%beg_time = beg_time
       errmsg = ''
+      this%last_month_written = last_month_written
+      this%last_year_written = last_year_written
 
       ! Leave file_names unallocated so set_filenames generates
       ! the new name instead of reusing (and clobbering) the old file.

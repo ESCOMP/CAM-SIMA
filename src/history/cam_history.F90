@@ -63,6 +63,8 @@ module cam_history
    character(len=max_string_len), allocatable :: current_files(:,:)
    character(len=max_string_len), allocatable :: rh_file_paths(:)
    real(r8), allocatable :: beg_times(:)
+   integer, allocatable :: last_months_written(:)
+   integer, allocatable :: last_years_written(:)
 
 contains
 
@@ -122,7 +124,6 @@ contains
       character(len=8)  :: out_frq_type
       logical           :: write_history, write_nstep0
       character(len=cl) :: filename_spec, prev_filename_spec
-      logical           :: restart
       logical           :: month_changed
 
       ! Get nstep
@@ -133,9 +134,6 @@ contains
 
       ! Get current time
       call get_curr_date(yr, mon, day, ncsec)
-
-      ! peverwhee - TODO: remove when restarts are implemented
-      restart = .false.
 
       just_written = .false.
 
@@ -984,7 +982,7 @@ contains
       end if
 
       call hist_restart_read(restart_file, hist_configs, has_rh, rh_file_paths, num_frames, current_files, &
-           beg_times)
+           beg_times, last_months_written, last_years_written)
 
    end subroutine read_restart_history
 
@@ -1001,7 +999,7 @@ contains
       ! Overwrite hist configs with restart info
       do config_idx = 1, size(hist_configs)
          call hist_configs(config_idx)%overwrite_restart_info(num_frames(config_idx), current_files(config_idx,:), &
-              beg_times(config_idx))
+              beg_times(config_idx), last_months_written(config_idx), last_years_written(config_idx))
          ! Reopen any partially written history file(s) so that output
          ! continues to be appended to them
          call hist_configs(config_idx)%reopen_files()
