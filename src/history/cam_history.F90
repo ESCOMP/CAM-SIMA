@@ -124,7 +124,7 @@ contains
       character(len=8)  :: out_frq_type
       logical           :: write_history, write_nstep0
       character(len=cl) :: filename_spec, prev_filename_spec
-      logical           :: month_changed
+      integer           :: mon_adj ! Current month, shifted by 12 across a year boundary
 
       ! Get nstep
       nstep = get_nstep()
@@ -145,7 +145,6 @@ contains
             call hist_configs(file_idx)%set_last_month_written(mon)
          end if
          write_history = .false.
-         month_changed = .false.
          call hist_configs(file_idx)%output_freq_separate(out_frq_mult, out_frq_type)
          select case(trim(out_frq_type))
             case('step')
@@ -175,19 +174,16 @@ contains
             case('month')
                ! Determine if it has been out_frq_mult months since the
                !  last write
+               ! Use a local copy of the month so that the year-boundary
+               !  shift does not leak into later history volumes
                last_month_written = hist_configs(file_idx)%get_last_month_written()
-               if (mon < last_month_written) then
-                  mon = mon + 12
-                  month_changed = .true.
+               mon_adj = mon
+               if (mon_adj < last_month_written) then
+                  mon_adj = mon_adj + 12
                end if
-               if ((mon - last_month_written == out_frq_mult) .and. ncsec == 0 .and. day == 1) then
+               if ((mon_adj - last_month_written == out_frq_mult) .and. ncsec == 0 .and. day == 1) then
                   write_history = .true.
-                  if (month_changed) then
-                     last_month_written = mon - 12
-                  else
-                     last_month_written = mon
-                  end if
-                  call hist_configs(file_idx)%set_last_month_written(last_month_written)
+                  call hist_configs(file_idx)%set_last_month_written(mon)
                end if
             case('year')
                ! Determine if it has been out_frq_mult years since the
