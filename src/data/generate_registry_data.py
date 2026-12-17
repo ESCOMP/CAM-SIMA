@@ -33,7 +33,7 @@ _FORTRAN_NUMERIC_REGEX = re.compile(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?(_ki
 from framework_env import CCPPFrameworkEnv
 from parse_tools import validate_xml_file, read_xml_file
 from parse_tools import find_schema_file, find_schema_version
-from parse_tools import init_log, CCPPError, ParseInternalError
+from parse_tools import init_log, ParseInternalError
 from metadata_table import parse_metadata_file
 from fortran_tools import FortranWriter
 # pylint: enable=wrong-import-position
@@ -166,6 +166,8 @@ class VarBase:
         self.__allocatable = elem_node.get('allocatable', default=alloc_default)
         self.__constituent = elem_node.get("constituent", default=False)
         self.__advected    = elem_node.get("advected", default=False)
+        self.__restart     = elem_node.get("restart", default=False)
+        self.__diag_name   = elem_node.get("diagnostic_name", default=local_name)
         self.__tstep_init  = elem_node.get("phys_timestep_init_zero",
                                            default=tstep_init_default)
         if self.__allocatable == "none":
@@ -175,11 +177,11 @@ class VarBase:
             # We cannot have a kind property with a DDT type2
             if self.is_ddt and self.kind:
                 emsg = "kind attribute illegal for DDT type {}"
-                raise CCPPError(emsg.format(self.var_type))
+                raise ValueError(emsg.format(self.var_type))
             # end if (else this type is okay)
         else:
             emsg = '{} is an unknown Variable type, {}'
-            raise CCPPError(emsg.format(local_name, ttype))
+            raise ValueError(emsg.format(local_name, ttype))
         # end if
         for attrib in elem_node:
             if attrib.tag == 'long_name':
@@ -203,7 +205,7 @@ class VarBase:
                 # end for
                 if matches == self.__initial_value_match and matches != 0:
                     emsg = f"Unclear which initial_value to use for {local_name}. There are at least two configurations with {matches} matching attributes"
-                    raise CCPPError(emsg)
+                    raise ValueError(emsg)
                 elif matches > self.__initial_value_match:
                     # Use this initial_value (for now)
                     self.__initial_value_match = matches
@@ -364,6 +366,28 @@ class VarBase:
         """Return the dimension string for allocating this variable"""
         return '(' + ', '.join(self.allocation_dimensions) + ')'
 
+    def resolve_dimensions(self, vdict):
+        """Resolve this variable's allocation dimensions against the
+        complete variable dictionary, <vdict>, replacing the standard name
+        of any dimension provided by a parameter variable with that
+        variable's local name.
+        A dimension not found in <vdict> is left as a standard name.
+        It might be a host model variable that is imported by stdname
+        via a renamed use statement by the allocate routine."""
+        for ind, adim in enumerate(self.__allocation_dimensions):
+            dimstrs = [x.strip() for x in adim.split(':')]
+            ldimstrs = []
+            for ddim in dimstrs:
+                dvar = vdict.find_variable_by_standard_name(ddim)
+                if dvar and (dvar.allocatable == 'parameter'):
+                    ldimstrs.append(dvar.local_name)
+                else:
+                    ldimstrs.append(ddim)
+                # end if
+            # end for
+            self.__allocation_dimensions[ind] = ':'.join(ldimstrs)
+        # end for
+
     @property
     def long_name(self):
         """Return the long_name for this variable"""
@@ -438,6 +462,11 @@ class VarBase:
         return self.__advected
 
     @property
+    def is_restart(self):
+        """Return True if this variable should be included on the physics restart file"""
+        return self.__restart
+
+    @property
     def tstep_init(self):
         """Return True if variable will be set to zero every physics timestep."""
         return self.__tstep_init
@@ -462,7 +491,7 @@ class ArrayElement(VarBase):
         var = vdict.find_variable_by_standard_name(index_name)
         if not var:
             emsg = "Unknown array index, '{}', in '{}'"
-            raise CCPPError(emsg.format(self.index_name, parent_name))
+            raise ValueError(emsg.format(self.index_name, parent_name))
         # end if
         #Save index variable local name:
         local_index_name = var.local_name
@@ -493,7 +522,7 @@ class ArrayElement(VarBase):
                 f'{parent_name}({local_index_string})'
         else:
             emsg = "Cannot find element dimension, '{}' in {}({})"
-            raise CCPPError(emsg.format(index_name, parent_name,
+            raise ValueError(emsg.format(index_name, parent_name,
                                         ', '.join(dimensions)))
         # end if
         local_name = f'{parent_name}({self.index_string})'
@@ -525,16 +554,16 @@ class Variable(VarBase):
     """Registry variable
     >>> Variable(ET.fromstring('<variable kind="kind_phys" local_name="u" standard_name="east_wind" type="real" units="m s-1"><dimensions>ccpp_constant_one:horizontal_dimension:two</dimensions></variable>'), TypeRegistry(), VarDict("foo", "module", None), 'se', None) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Illegal dimension string, ccpp_constant_one:horizontal_dimension:two, in u, step not allowed.
+    ValueError: Illegal dimension string, ccpp_constant_one:horizontal_dimension:two, in u, step not allowed.
     >>> Variable(ET.fromstring('<variable kind="kind_phys" local_name="u" standard_name="east_wind" type="real" units="m s-1"><dims>horizontal_dimension</dims></variable>'), TypeRegistry(), VarDict("foo", "module", None), 'se', None) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Unknown Variable content, dims
+    ValueError: Unknown Variable content, dims
     >>> Variable(ET.fromstring('<variable kkind="kind_phys" local_name="u" standard_name="east_wind" type="real" units="m s-1"></variable>'), TypeRegistry(), VarDict("foo", "module", None), 'se', None) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Bad variable attribute, 'kkind', for 'u'
-    >>> Variable(ET.fromstring('<variable kind="kind_phys" local_name="u" standard_name="east_wind" type="real" units="m s-1" allocatable="target"><dimensions>horizontal_dimension vertical_dimension</dimensions></variable>'), TypeRegistry(), VarDict("foo", "module", None), 'se', None) #doctest: +IGNORE_EXCEPTION_DETAIL
+    ValueError: Bad variable attribute, 'kkind', for 'u'
+    >>> Variable(ET.fromstring('<variable kind="kind_phys" local_name="u" standard_name="east_wind" type="real" units="m s-1" allocatable="target"><dimensions>horizontal_dimension vertical_dimension</dimensions></variable>'), TypeRegistry(), VarDict("foo", "module", None), 'se', None).resolve_dimensions(VarDict("foo", "module", None)) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Dimension, 'vertical_dimension', not found for 'u'
+    ValueError: Dimension, 'horizontal_dimension', not found for 'u'
     """
 
     # Constant dimensions
@@ -544,7 +573,8 @@ class Variable(VarBase):
                         "constituent", "dycore", "extends",
                         "kind", "local_name", "name",
                         "phys_timestep_init_zero", "standard_name",
-                        "type", "units", "version"]
+                        "type", "units", "version", "restart",
+                        "diagnostic_name"]
 
     def __init__(self, var_node, known_types, vdict, dycore, logger):
         # pylint: disable=too-many-locals
@@ -555,7 +585,7 @@ class Variable(VarBase):
         for att in var_node.attrib:
             if att not in Variable.__VAR_ATTRIBUTES:
                 emsg = "Bad variable attribute, '{}', for '{}'"
-                raise CCPPError(emsg.format(att, local_name))
+                raise ValueError(emsg.format(att, local_name))
             # end if
         # end for
         ttype = var_node.get('type')
@@ -569,66 +599,26 @@ class Variable(VarBase):
         my_dimensions = []
         allocation_dimensions = []
         self.__def_dims_str = ""
+        # Variables that are not run-time allocated are declared with
+        # explicit shape, so their dimensions must be compile-time constants.
+        self.__explicit_shape = allocatable in ("", "parameter", "target")
         for attrib in var_node:
             if attrib.tag == 'dimensions':
+                if not attrib.text:
+                    emsg = f"Variable '{local_name}' cannot be a restart variable without any dimensions."
+                    raise ValueError(emsg)
+                # end if
                 my_dimensions = [x.strip() for x in attrib.text.split(' ') if x]
-                def_dims = [] # Dims used for variable declarations
                 for dim in my_dimensions:
                     if dim.count(':') > 1:
                         emsg = "Illegal dimension string, '{},' in '{}'"
                         emsg += ', step not allowed.'
-                        raise CCPPError(emsg.format(dim, local_name))
+                        raise ValueError(emsg.format(dim, local_name))
                     # end if
-                    dimstrs = [x.strip() for x in dim.split(':')]
-                    ldimstrs = []
-                    if allocatable in ("", "parameter", "target"):
-                        # We need to find a local variable for every dimension
-                        for ddim in dimstrs:
-                            lname = Variable.constant_dimension(ddim)
-                            if not lname:
-                                var = vdict.find_variable_by_standard_name(ddim)
-                                if var:
-                                    lname = var.local_name
-                                # end if
-                            # end if
-                            if not lname:
-                                emsg = "Dimension, '{}', not found for '{}'"
-                                raise CCPPError(emsg.format(ddim,
-                                                            local_name))
-                            # end if
-                            ldimstrs.append(lname)
-                        # end for
-                        def_dims.append(':'.join(ldimstrs))
-                        allocation_dimensions.append(dim)
-                    else:
-                        # We need to allocate this array
-                        def_dims.append(':')
-                        # For variables that are parameters in the registry,
-                        # we need to use the local name
-                        for ddim in dimstrs:
-                            lname = Variable.constant_dimension(ddim)
-                            if not lname:
-                                var = vdict.find_variable_by_standard_name(ddim)
-                                if var:
-                                    if var.allocatable == 'parameter':
-                                        ldimstrs.append(var.local_name)
-                                    else:
-                                        ldimstrs.append(ddim)
-                                    # end if
-                                else:
-                                    ldimstrs.append(ddim)
-                                # end if
-                            else:
-                                ldimstrs.append(ddim)
-                            # end if
-                        # end for
-                        allocation_dimensions.append(':'.join(ldimstrs))
-                    # end if
+                    # Dimension names are resolved to local names by
+                    # resolve_dimensions once the whole registry is read.
+                    allocation_dimensions.append(dim)
                 # end for
-                if def_dims:
-                    self.__def_dims_str = '(' + ', '.join(def_dims) + ')'
-                # end if
-
             elif attrib.tag == 'long_name':
                 pass # picked up in parent
             elif attrib.tag == 'initial_value':
@@ -639,7 +629,7 @@ class Variable(VarBase):
                 pass # picked up in parent
             else:
                 emsg = "Unknown Variable content, '{}'"
-                raise CCPPError(emsg.format(attrib.tag))
+                raise ValueError(emsg.format(attrib.tag))
             # end if
         # end for
         # Initialize the base class
@@ -662,7 +652,7 @@ class Variable(VarBase):
         # Some checks
         if (self.allocatable == 'parameter') and (not self.initial_value):
             emsg = "parameter, '{}', does not have an initial value"
-            raise CCPPError(emsg.format(local_name))
+            raise ValueError(emsg.format(local_name))
         # end if
         # Maybe fix up type string
         if self.module:
@@ -675,6 +665,43 @@ class Variable(VarBase):
         if logger:
             dmsg = f'Found registry Variable, {self.local_name} ({self.standard_name})'
             logger.debug(dmsg)
+        # end if
+
+    def resolve_dimensions(self, vdict):
+        """Resolve this variable's declaration dimensions against the
+        complete variable dictionary, <vdict>, in addition to the
+        allocation dimensions resolved by VarBase.
+        An explicit-shape variable must have every dimension resolve to a
+        constant or to the local name of a registry variable.
+        A run-time allocated variable is instead declared with deferred shape."""
+        super().resolve_dimensions(vdict)
+        def_dims = [] # Dims used for variable declarations
+        for dim in self.dimensions:
+            if self.__explicit_shape:
+                # We need to find a local variable for every dimension
+                ldimstrs = []
+                for ddim in [x.strip() for x in dim.split(':')]:
+                    lname = Variable.constant_dimension(ddim)
+                    if not lname:
+                        dvar = vdict.find_variable_by_standard_name(ddim)
+                        if dvar:
+                            lname = dvar.local_name
+                        # end if
+                    # end if
+                    if not lname:
+                        emsg = f"Dimension, '{ddim}', not found for '{self.local_name}'"
+                        raise ValueError(emsg)
+                    # end if
+                    ldimstrs.append(lname)
+                # end for
+                def_dims.append(':'.join(ldimstrs))
+            else:
+                # We need to allocate this array
+                def_dims.append(':')
+            # end if
+        # end for
+        if def_dims:
+            self.__def_dims_str = '(' + ', '.join(def_dims) + ')'
         # end if
 
     def write_metadata(self, outfile):
@@ -965,7 +992,7 @@ class VarDict(OrderedDict):
                 emsg2 = ", already defined with standard_name, '{}'"
                 emsg += emsg2.format(ovar.standard_name)
             # end if
-            raise CCPPError(emsg.format(local_name, self.name))
+            raise ValueError(emsg.format(local_name, self.name))
         # end if
         if std_name.lower() in self.__standard_names:
             # We have a standard name collision, error!
@@ -981,7 +1008,7 @@ class VarDict(OrderedDict):
                 emsg2 = ", already defined with local_name, '{}'"
                 emsg += emsg2.format(ovar.local_name)
             # end if
-            raise CCPPError(emsg.format(std_name, local_name, self.name))
+            raise ValueError(emsg.format(std_name, local_name, self.name))
         # end if
         self[local_name.lower()] = newvar
         self.__standard_names.append(std_name.lower())
@@ -1106,7 +1133,7 @@ class VarDict(OrderedDict):
             if var not in physconst_vars and not any(second == var for _, second in use_statements):
                 emsg = f"Initial value '{var}' is not a physconst variable"
                 emsg += " or does not have necessary use statement"
-                raise CCPPError(emsg)
+                raise ValueError(emsg)
             # end if
         # end for
 
@@ -1122,7 +1149,7 @@ class DDT:
 
         >>> DDT(ET.fromstring('<ddt type="physics_state"><dessert>ice_cream</dessert></ddt>'), TypeRegistry(), VarDict("foo", "module", None), 'eul') #doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
-        CCPPError: Unknown DDT element type, 'dessert', in 'physics_state'
+        ValueError: Unknown DDT element type, 'dessert', in 'physics_state'
         """
         self.__type = ddt_node.get('type')
         self.__data = []
@@ -1135,13 +1162,13 @@ class DDT:
         if extends and (not self.__extends):
             emsg = ("DDT, '{}', extends type '{}', however, this type is "
                     "not known")
-            raise CCPPError(emsg.format(self.ddt_type, extends))
+            raise ValueError(emsg.format(self.ddt_type, extends))
         # end if
         self.__bindc = ddt_node.get('bindC', default=False)
         if self.__extends and self.__bindc:
             emsg = ("DDT, '{}', cannot have both 'extends' and 'bindC' "
                     "attributes")
-            raise CCPPError(emsg.format(self.ddt_type))
+            raise ValueError(emsg.format(self.ddt_type))
         # end if
         self.__private = ddt_node.get('private', default=False)
         for attrib in ddt_node:
@@ -1162,13 +1189,13 @@ class DDT:
                     else:
                         emsg = ("Variable, '{}', not found for DDT, '{}', "
                                 "in '{}'")
-                        raise CCPPError(emsg.format(varname, self.ddt_type,
+                        raise ValueError(emsg.format(varname, self.ddt_type,
                                                     var_dict.name))
                     # end if
                 # end if
             else:
                 emsg = "Unknown DDT element type, '{}', in '{}'"
-                raise CCPPError(emsg.format(attrib.tag, self.ddt_type))
+                raise ValueError(emsg.format(attrib.tag, self.ddt_type))
             # end if
         # end for
 
@@ -1197,12 +1224,12 @@ class DDT:
 
         >>> DDT(ET.fromstring('<ddt type="physics_state">></ddt>'), TypeRegistry(), VarDict("foo", "module", None), 'eul').write_definition(None, 'public', 0) #doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
-        CCPPError: DDT, 'physics_state', has no member variables
+        ValueError: DDT, 'physics_state', has no member variables
         """
         # It is an error to have no member variables
         if not self.__data:
             emsg = "DDT, '{}', has no member variables"
-            raise CCPPError(emsg.format(self.ddt_type))
+            raise ValueError(emsg.format(self.ddt_type))
         # end if
         my_acc = 'private' if self.private else 'public'
         if self.extends:
@@ -1257,13 +1284,13 @@ class File:
 
     >>> File(ET.fromstring('<file name="physics_types" type="module"><use module="ccpp_kinds"/></file>'), TypeRegistry(), 'eul', None) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Illegal use entry, no reference
+    ValueError: Illegal use entry, no reference
     >>> File(ET.fromstring('<file name="physics_types" type="module"><use reference="kind_phys"/></file>'), TypeRegistry(), 'eul', None) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Illegal use entry, no module
+    ValueError: Illegal use entry, no module
     >>> File(ET.fromstring('<file name="physics_types" type="module"><user reference="kind_phys"/></file>'), TypeRegistry(), 'eul', None) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Unknown registry File element, 'user'
+    ValueError: Unknown registry File element, 'user'
     """
 
     def __init__(self, file_node, known_types, dycore,
@@ -1288,17 +1315,34 @@ class File:
             elif obj.tag == 'use':
                 module = obj.get('module', default=None)
                 if not module:
-                    raise CCPPError('Illegal use entry, no module')
+                    raise ValueError('Illegal use entry, no module')
                 # end if
                 ref = obj.get('reference', default=None)
                 if not ref:
-                    raise CCPPError('Illegal use entry, no reference')
+                    raise ValueError('Illegal use entry, no reference')
                 # end if
                 self.__use_statements.append((module, ref))
             else:
                 emsg = "Unknown registry File element, '{}'"
-                raise CCPPError(emsg.format(obj.tag))
+                raise ValueError(emsg.format(obj.tag))
             # end if
+        # end for
+        self.resolve_dimensions()
+
+    def resolve_dimensions(self):
+        """Resolve the dimension names of every variable in this File
+        (see VarBase.resolve_dimensions).
+
+        DDT members must be visited via their DDT
+        because the DDT constructor removes them from the
+        variable dictionary."""
+        for var in self.__var_dict.variable_list():
+            var.resolve_dimensions(self.__var_dict)
+        # end for
+        for ddt in self.__ddts.values():
+            for var in ddt.variable_list():
+                var.resolve_dimensions(self.__var_dict)
+            # end for
         # end for
 
     def add_variable(self, var_node, logger):
@@ -1316,7 +1360,7 @@ class File:
             logger.debug(dmsg)
         # end if
         if self.__known_types.known_type(newddt.ddt_type):
-            raise CCPPError(f'Duplicate DDT entry, {newddt.ddt_type}')
+            raise ValueError(f'Duplicate DDT entry, {newddt.ddt_type}')
         # end if
         self.__ddts[newddt.ddt_type] = newddt
         self.__known_types.add_type(newddt.ddt_type,
@@ -1585,7 +1629,7 @@ def metadata_file_to_files(file_path, known_types, dycore, run_env):
         meta_tables = parse_metadata_file(file_path, known_ddts, run_env)
     else:
         emsg = f"Metadata file, '{file_path}', does not exist"
-        raise CCPPError(emsg)
+        raise ValueError(emsg)
     # end if
     # Create a File object with no Variables
     for mtable in meta_tables:
@@ -1593,7 +1637,7 @@ def metadata_file_to_files(file_path, known_types, dycore, run_env):
         hname = mtable.table_name
         if htype not in ('host', 'module', 'ddt'):
             emsg = f"Metadata type, '{htype}' not supported."
-            raise CCPPError(emsg)
+            raise ValueError(emsg)
         # end if
         section = f'<file name="{hname}" type="{htype}"></file>'
         sect_xml = ET.fromstring(section)
@@ -1606,7 +1650,7 @@ def metadata_file_to_files(file_path, known_types, dycore, run_env):
             mheader = sections[0]
         else:
             emsg = f"Missing metadata section ([ccpp-arg-table]) for {hname}"
-            raise CCPPError(emsg)
+            raise ValueError(emsg)
         # end if
         for var in mheader.variable_list(loop_vars=False, consts=False):
             local_name = var.get_prop_value('local_name')
@@ -1658,6 +1702,9 @@ def metadata_file_to_files(file_path, known_types, dycore, run_env):
             new_ddt = DDT(var_node, known_types, mfile.var_dict, dycore)
             mfile.add_ddt(new_ddt, logger=run_env.logger)
         # end if
+        # Variables were added after the File was constructed, so dimension
+        # names have not been resolved yet.
+        mfile.resolve_dimensions()
         mfiles.append(mfile)
     # end for
     return mfiles, var_module_dict
@@ -1674,7 +1721,7 @@ def write_registry_files(registry, dycore, outdir, src_mod, src_root,
 
     >>> File(ET.fromstring('<variable name="physics_types" type="module"><user reference="kind_phys"/></variable>'), TypeRegistry(), 'eul', None) #doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    CCPPError: Unknown registry object type, 'variable'
+    ValueError: Unknown registry object type, 'variable'
     """
     files = []
     var_module_dict = {}
@@ -1721,7 +1768,7 @@ def write_registry_files(registry, dycore, outdir, src_mod, src_root,
             var_module_dict.update(loc_var_mod_dict)
         else:
             emsg = "Unknown registry object type, '{}'"
-            raise CCPPError(emsg.format(section.tag))
+            raise ValueError(emsg.format(section.tag))
         # end if
     # end for
     # Make sure output directory exists
@@ -1828,6 +1875,35 @@ def _create_constituent_list(registry):
     return constituent_list
 
 ###############################################################################
+def _create_restart_dict(registry):
+###############################################################################
+    """
+    Create a list of all registry variables that need to be included in
+    the physics restart file.
+    To be used by write_physics_restart.py
+    """
+    restart_list = {}
+    for section in registry:
+        if section.tag == 'file':
+            for obj in section:
+                if obj.tag == 'variable':
+                    if obj.get('restart'):
+                        stdname = obj.get('standard_name')
+                        diagnostic_name = obj.get('diagnostic_name')
+                        if diagnostic_name:
+                            restart_list[stdname] = diagnostic_name
+                        else:
+                            local_name = obj.get('local_name')
+                            restart_list[stdname] = local_name
+                        # end if
+                    # end if (ignore non-restart variables)
+                # end if (ignore other node types)
+            # end for
+        # end if (ignore other node types)
+    # end for
+    return restart_list
+
+###############################################################################
 def _create_variables_with_initial_value_list(registry):
 ###############################################################################
     """
@@ -1899,13 +1975,13 @@ def gen_registry(registry_file, dycore, outdir, indent,
         emsg = f"Invalid registry file, {registry_file}"
         file_ok = validate_xml_file(registry_file, 'registry', version,
                                     logger, schema_path=schema_dir)
-    except CCPPError as ccpperr:
+    except ValueError as ccpperr:
         emsg += f"\n{ccpperr}"
         file_ok = False
     # end try
     if not file_ok:
         if error_on_no_validate:
-            raise CCPPError(emsg)
+            raise ValueError(emsg)
         # end if
         logger.error(emsg)
         retcode = 1
@@ -1923,10 +1999,11 @@ def gen_registry(registry_file, dycore, outdir, indent,
         # See comment in _create_ic_name_dict
         ic_names = _create_ic_name_dict(registry)
         registry_constituents = _create_constituent_list(registry)
+        restart_vars = _create_restart_dict(registry)
         vars_init_value = _create_variables_with_initial_value_list(registry)
         retcode = 0 # Throw exception on error
     # end if
-    return retcode, files, ic_names, registry_constituents, vars_init_value
+    return retcode, files, ic_names, registry_constituents, restart_vars, vars_init_value
 
 def main():
     """Function to execute when module called as a script"""

@@ -357,7 +357,7 @@ subroutine diag_dynvar_ic(elem, fvm)
    real(r8), allocatable :: fld_fvm(:,:,:,:,:), fld_gll(:,:,:,:,:)
    real(r8), allocatable :: fld_2d(:,:)
    logical,  allocatable :: llimiter(:)
-   real(r8)              :: qtmp(np,np,nlev), dp_ref(np,np,nlev), ps_ref(np,np)
+   real(r8)              :: dp_ref(np,np,nlev), ps_ref(np,np)
    real(r8), allocatable :: factor_array(:,:,:)
 
    character(len=*), parameter :: subname = 'diag_dynvar_ic'
@@ -375,8 +375,6 @@ subroutine diag_dynvar_ic(elem, fvm)
      tfname = trim(cnst_diag_name_gll(m_cnst))//'_gll'
      if (is_history_field_active(tfname)) then
        do ie = 1, nelemd
-         qtmp(:,:,:) =  elem(ie)%state%Qdp(:,:,:,m_cnst,tl_qdp)/&
-              elem(ie)%state%dp3d(:,:,:,tl_f)
          do j = 1, np
            do i = 1, np
              ftmp(i+(j-1)*np,:,1) = elem(ie)%state%Qdp(i,j,:,m_cnst,tl_qdp)/&
@@ -470,7 +468,7 @@ subroutine diag_dynvar_ic(elem, fvm)
 
    if (is_history_field_active('PHIS_gll')) then
       do ie = 1, nelemd
-         call history_out_field('PHIS_gll', RESHAPE(elem(ie)%state%phis, (/np*np/)))
+         call history_out_field('PHIS_gll', RESHAPE(elem(ie)%state%phis, [np*np]))
       end do
    end if
 
@@ -499,9 +497,9 @@ subroutine diag_dynvar_ic(elem, fvm)
 
      do ie = 1, nelemd
 
-         call history_out_field('T&IC', RESHAPE(elem(ie)%state%T(:,:,:,tl_f),   (/npsq,nlev/)))
-         call history_out_field('U&IC', RESHAPE(elem(ie)%state%v(:,:,1,:,tl_f), (/npsq,nlev/)))
-         call history_out_field('V&IC', RESHAPE(elem(ie)%state%v(:,:,2,:,tl_f), (/npsq,nlev/)))
+         call history_out_field('T&IC', RESHAPE(elem(ie)%state%T(:,:,:,tl_f),   [npsq,nlev]))
+         call history_out_field('U&IC', RESHAPE(elem(ie)%state%v(:,:,1,:,tl_f), [npsq,nlev]))
+         call history_out_field('V&IC', RESHAPE(elem(ie)%state%v(:,:,2,:,tl_f), [npsq,nlev]))
 
          if (fv_nphys < 1) then
             call get_sum_species(elem(ie)%state%Qdp(:,:,:,:,tl_qdp), &
@@ -511,11 +509,11 @@ subroutine diag_dynvar_ic(elem, fvm)
                if (const_is_wet(advected_constituent_index(m_cnst))) then
                   call history_out_field(trim(const_diag_name(m_cnst))//'&IC', &
                        RESHAPE(factor_array(:,:,:)*elem(ie)%state%Qdp(:,:,:,m_cnst,tl_qdp)/&
-                       elem(ie)%state%dp3d(:,:,:,tl_f), (/npsq,nlev/)))
+                       elem(ie)%state%dp3d(:,:,:,tl_f), [npsq,nlev]))
                else
                   call history_out_field(trim(const_diag_name(m_cnst))//'&IC', &
                        RESHAPE(elem(ie)%state%Qdp(:,:,:,m_cnst,tl_qdp)/&
-                       elem(ie)%state%dp3d(:,:,:,tl_f), (/npsq,nlev/)))
+                       elem(ie)%state%dp3d(:,:,:,tl_f), [npsq,nlev]))
                end if
             end do
          end if
@@ -565,7 +563,7 @@ subroutine diag_dynvar_ic(elem, fvm)
          do ie = nets, nete
             do m_cnst = 1, ntrac
                call history_out_field(trim(const_diag_name(m_cnst))//'&IC', &
-                    RESHAPE(fld_gll(:,:,:,m_cnst,ie), (/npsq,nlev/)))
+                    RESHAPE(fld_gll(:,:,:,m_cnst,ie), [npsq,nlev]))
             end do
          end do
 

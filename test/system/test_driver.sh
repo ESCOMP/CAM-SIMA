@@ -216,6 +216,33 @@ if [ $# -gt 0 ]; then
   perr "Unrecognized arguments: '$*'"
 fi
 
+# Check out the optional scotch submodule for regression tests
+# if we forgot to check it out.
+scotch_ready() {
+  [ -d "${scotch_dir}/src" ] || return 1
+  scotch_status="$("${fleximod}" -C "${CAM_ROOT}" status scotch 2>/dev/null)" || return 1
+
+  # Require a positive "at tag" or "at hash" status line.
+  # Other statuses (no remote, no .git, or a git-fleximod failure)
+  # do not say "out of sync" but are not usable checkouts.
+  echo "${scotch_status}" | grep -Eq '^ [ M] +scotch +at (tag|hash) '
+}
+if [ "${cesm_test_suite}" != "none" ] && ! $namelists_only ; then
+  scotch_dir="${CAM_ROOT}/src/dynamics/mpas/scotch"
+  fleximod="${CAM_ROOT}/bin/git-fleximod"
+  if ! scotch_ready; then
+    echo "Scotch submodule at ${scotch_dir} is missing or does not match .gitmodules; updating it"
+    "${fleximod}" -C "${CAM_ROOT}" update scotch
+    if ! scotch_ready; then
+      echo "ERROR: Could not check out the Scotch submodule, which CAM-SIMA regression tests require."
+      echo "       Check network access to the Scotch repository and for local modifications in ${scotch_dir},"
+      echo "       then from ${CAM_ROOT} run:"
+      echo "         ./bin/git-fleximod update scotch"
+      exit 1
+    fi
+  fi
+fi
+
 #will attach timestamp onto end of script name to prevent overwriting
 start_date="`date --iso-8601=seconds`"
 cur_time=`date '+%H%M%S'`

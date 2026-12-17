@@ -32,6 +32,7 @@ from cam_build_cache import BuildCacheCAM # Re-build consistency cache
 # Import fortran auto-generation routines:
 from cam_autogen import generate_registry, generate_physics_suites
 from cam_autogen import generate_init_routines
+from cam_autogen import generate_restart_routines
 
 ###############################################################################
 #HELPER FUNCTIONS
@@ -259,6 +260,8 @@ class ConfigCAM:
         self._add_xml_nml_file(data_nml_path, "namelist_definition_ref_pres.xml")
         self._add_xml_nml_file(cpl_nuopc_nml_path,
                                "namelist_definition_atm_stream_ndep.xml")
+        self._add_xml_nml_file(cpl_nuopc_nml_path,
+                               "namelist_definition_drv_flds.xml")
 
         #----------------------------------------------------
         # Set CAM start date (needed for namelist generation)
@@ -897,7 +900,7 @@ class ConfigCAM:
         retvals = generate_registry(data_search, build_cache, self.__atm_root,
                                     self.__bldroot, source_mods_dir,
                                     dyn, gen_fort_indent)
-        reg_dir, force_ccpp, reg_files, ic_names, registry_constituents, vars_init_value = retvals
+        reg_dir, force_ccpp, reg_files, ic_names, registry_constituents, restart_vars, vars_init_value = retvals
 
         #Add registry path to config object:
         reg_dir_desc = "Location of auto-generated registry code."
@@ -933,9 +936,21 @@ class ConfigCAM:
                                           capgen_db, ic_names, registry_constituents,
                                           vars_init_value)
 
-        #Add registry path to config object:
+        #Add physics initialization directory path to config object:
         init_dir_desc = "Location of auto-generated physics initialization code."
         self.create_config("init_dir", init_dir_desc, init_dir)
+
+        #---------------------------------------------------------
+        # Create restart init/write/read routines
+        #---------------------------------------------------------
+        restart_dir = generate_restart_routines(build_cache, self.__bldroot,
+                                                force_ccpp, force_init,
+                                                gen_fort_indent, capgen_db,
+                                                registry_constituents, restart_vars)
+
+        #Add physics restart directory path to config object:
+        restart_dir_desc = "Location of auto-generated physics restart code."
+        self.create_config("restart_dir", restart_dir_desc, restart_dir)
 
         #--------------------------------------------------------------
         # write out the cache here as we have completed pre-processing
