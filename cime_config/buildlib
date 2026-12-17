@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 from cam_config import ConfigCAM # CAM's configure structure
-from atm_musica_config import MUSICA_CCPP_SCHEME_NAME, MUSICA_CONFIG_DIR_NAME
+from atm_musica_config import MUSICA_CONFIG_DIR_NAME, suite_uses_musica
 from atm_musica_config import MUSICA_REPO_URL, MUSICA_TAG
 from atm_musica_config import CHEMISTRY_DATA_REPO_URL, CHEMISTRY_DATA_TAG
 
@@ -177,9 +177,9 @@ def _build_cam():
 
             _update_scotch_linking_flags(case, scotch, _LOGGER)
 
-        # If MUSICA-CCPP scheme is used in a suite, download
+        # If a MUSICA-CCPP scheme is used in a suite, download
         # the MUSICA configuration and build the MUSICA library
-        if MUSICA_CCPP_SCHEME_NAME in scheme_names:
+        if suite_uses_musica(scheme_names):
             _ = _download_musica_configuration(caseroot)
             musica_install_path = _build_musica(caseroot)
 

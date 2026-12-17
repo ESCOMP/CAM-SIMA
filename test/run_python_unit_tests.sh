@@ -60,6 +60,8 @@ run_doctest cime_config/cam_config.py
 run_doctest cime_config/cam_autogen.py
 # CAM build cache doctests:
 run_doctest cime_config/cam_build_cache.py
+# MUSICA build configuration doctests:
+run_doctest cime_config/atm_musica_config.py
 # Namelist reader generator doctests:
 run_doctest cime_config/create_readnl_files.py
 # Registry generator doctests:
