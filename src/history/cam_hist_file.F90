@@ -85,8 +85,8 @@ module cam_hist_file
       logical,                       private :: has_instantaneous = .false.
       logical,                       private :: has_accumulated = .false.
       logical,                       private :: write_nstep0 = .false.
-      integer,                       private :: last_month_written
-      integer,                       private :: last_year_written
+      integer,                       private :: last_month_written = -1
+      integer,                       private :: last_year_written = -1
       logical,                       private :: files_open = .false.
       type(interp_info_t), pointer,  private :: interp_info => NULL()
       type(pio_ids_t),               private :: hist_pio_ids

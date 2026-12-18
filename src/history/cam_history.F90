@@ -140,10 +140,6 @@ contains
       ! Loop over history volumes
       do file_idx = 1, size(hist_configs)
          ! Determine if it's time to write!
-         if (nstep == 0) then
-            call hist_configs(file_idx)%set_last_year_written(yr)
-            call hist_configs(file_idx)%set_last_month_written(mon)
-         end if
          write_history = .false.
          call hist_configs(file_idx)%output_freq_separate(out_frq_mult, out_frq_type)
          select case(trim(out_frq_type))
@@ -255,7 +251,7 @@ contains
       !
       !-----------------------------------------------------------------------
       use shr_sys_mod,      only: shr_sys_getenv
-      use time_manager,     only: get_prev_time, get_curr_time
+      use time_manager,     only: get_prev_time, get_curr_time, get_curr_date
       use spmd_utils,       only: mpicom, masterprocid, masterproc
       use mpi,              only: mpi_character
       use cam_abortutils,   only: endrun
@@ -274,6 +270,7 @@ contains
       !
       integer :: file_idx          ! file, field indices
       integer :: day, sec          ! day and seconds from base date
+      integer :: yr, mon, mday, tod ! current date
       integer :: rcode             ! shr_sys_getenv return code
       character(len=*), parameter :: subname = 'history_init_files: '
 
@@ -324,6 +321,14 @@ contains
       do file_idx = 1, size(hist_configs)
          ! Set up fields and buffers
          call hist_configs(file_idx)%set_up_fields(possible_field_list, day, sec)
+      end do
+
+      ! Initialize the last month and year written to the current date
+      ! On restart runs, these are overwritten with the values from the restart file.
+      call get_curr_date(yr, mon, mday, tod)
+      do file_idx = 1, size(hist_configs)
+         call hist_configs(file_idx)%set_last_year_written(yr)
+         call hist_configs(file_idx)%set_last_month_written(mon)
       end do
 
       ! Deallocate the possible field list hash table
