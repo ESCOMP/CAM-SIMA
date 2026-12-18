@@ -141,8 +141,7 @@ module tracer_data
     type(var_desc_t)           :: nextfnameid          ! pio restart file var id
   end type trc_restart_entry
 
-  ! Chemistry mechanism emissions have multiple streams per species,
-  ! set a large size to avoid crashes.
+  ! Leave room for multiple streams per (hundreds of) chemistry species.
   integer, parameter :: max_trc_restart_entries = 1000
   type(trc_restart_entry) :: trc_restart_entries(max_trc_restart_entries)
   integer :: num_trc_restart_entries = 0
