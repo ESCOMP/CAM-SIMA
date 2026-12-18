@@ -86,6 +86,14 @@ endif
 ifeq ($(call is-enabled,MPI_F08_INTERFACE),true)
     export CPPFLAGS    += -DMPAS_USE_MPI_F08
 endif
+ifeq ($(call is-enabled,OPENACC_GPU_OFFLOAD),true)
+    export CPPFLAGS    += -DMPAS_OPENACC
+
+    ifneq ($(strip $(OPENACC_GPU_FLAGS)),)
+        override FFLAGS += $(strip $(OPENACC_GPU_FLAGS))
+        export FFLAGS
+    endif
+endif
 ifeq ($(call is-enabled,PERF_MOD_LIBRARY),true)
     export CPPFLAGS    += -DMPAS_PERF_MOD_TIMERS
 else
