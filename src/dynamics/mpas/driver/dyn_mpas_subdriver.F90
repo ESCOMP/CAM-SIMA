@@ -3309,7 +3309,7 @@ contains
         use mpas_pool_routines, only: mpas_pool_shift_time_levels
         use mpas_timekeeping, only: mpas_advance_clock, mpas_get_clock_time, mpas_get_time, &
                                     mpas_set_timeinterval, &
-                                    operator(+), operator(<)
+                                    operator(+), operator(.lt.)
 
         class(mpas_dynamical_core_type), intent(inout) :: self
 
