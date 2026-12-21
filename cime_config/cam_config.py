@@ -550,6 +550,28 @@ class ConfigCAM:
         self.create_config("physics_suites", phys_desc,
                            user_config_opts.physics_suites)
 
+        #--------------------------------------------
+        # Set CPP definitions needed by CLUBB suites
+        #--------------------------------------------
+
+        # Suites that include CLUBB (schemes/clubb in atmospheric_physics).
+        # Add new CLUBB-based suites here.
+        clubb_suites = {"clubb"}
+        phys_suite_list = {x.strip() for x in
+                           user_config_opts.physics_suites.split(';')}
+        if phys_suite_list & clubb_suites:
+            # Same definitions CAM's configure sets for CLUBB:
+            clubb_cppdefs = [("CLUBB_CAM", None), ("NO_LAPACK_ISNAN", None),
+                             ("CLUBB_REAL_TYPE", "dp")]
+            for cppname, cppval in clubb_cppdefs:
+                # Skip definitions already set by the user via CAM_CPPDEFS:
+                if not any(re.match(r"-D"+cppname+r"($|=)", cppdef.strip())
+                           for cppdef in self.__cppdefs):
+                    self.add_cppdef(cppname, cppval)
+                #End if
+            #End for
+        #End if
+
         #------------------------------------------------------------------
         # Set Fortran kinds for real-type variables in dynamics and physics
         #------------------------------------------------------------------
