@@ -267,6 +267,9 @@ def _get_optional_mpas_features(case: Case, config: ConfigCAM, logger: Optional[
 
     optional_mpas_features = []
 
+    if case.get_value("GPU_TYPE").strip() != "none" and case.get_value("OPENACC_GPU_OFFLOAD"):
+        optional_mpas_features.append("+OPENACC_GPU_OFFLOAD")
+
     if case.get_value("USE_ESMF_LIB"):
         optional_mpas_features.append("+ESMF_LIBRARY")
         optional_mpas_features.append("+PERF_MOD_LIBRARY")
