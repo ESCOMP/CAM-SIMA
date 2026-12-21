@@ -260,6 +260,8 @@ class ConfigCAM:
         self._add_xml_nml_file(data_nml_path, "namelist_definition_ref_pres.xml")
         self._add_xml_nml_file(cpl_nuopc_nml_path,
                                "namelist_definition_atm_stream_ndep.xml")
+        self._add_xml_nml_file(cpl_nuopc_nml_path,
+                               "namelist_definition_drv_flds.xml")
 
         #----------------------------------------------------
         # Set CAM start date (needed for namelist generation)

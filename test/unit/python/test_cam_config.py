@@ -784,6 +784,8 @@ class CamConfigTestRoutine(unittest.TestCase):
                                                'namelist_definition_ref_pres.xml')
         xml_fil_list['namelist_definition_atm_stream_ndep.xml'] = os.path.join(cpl_path,
                                                'namelist_definition_atm_stream_ndep.xml')
+        xml_fil_list['namelist_definition_drv_flds.xml'] = os.path.join(cpl_path,
+                                               'namelist_definition_drv_flds.xml')
 
         #This is the file being added:
         xml_fil_list['test_file.xml'] = '/fake/path/test_file.xml'
