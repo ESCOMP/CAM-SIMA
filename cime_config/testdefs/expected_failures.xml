@@ -36,11 +36,18 @@
        test_driver.sh, run:
 
          ./cs.status.<test_id> -x /path/to/CAM-SIMA/cime_config/testdefs/expected_failures.xml
+
+       Note that a test whose only failures are listed here will still
+       report "(Overall: FAIL)", so the usual "| grep Overall" check will
+       still show it.  To list only the failures that are NOT expected
+       (plus any expected failures that now unexpectedly PASS), run:
+
+         ./cs.status.<test_id> -f | grep -v "(EXPECTED FAILURE)"
   -->
 
   <!-- aux_sima test suite failures -->
 
-  <test name="SMS_Ln9.ne3pg3_ne3pg3_mg37.FKESSLER.derecho_intel.cam-outfrq_se_cslam_multitape">
+  <test name="ERS_D_Ln9.ne3pg3_ne3pg3_mg37.FKESSLER.derecho_gnu.cam-outfrq_se_cslam_multitape">
     <phase name="NLCOMP">
       <status>FAIL</status>
       <issue>#430</issue>
@@ -65,7 +72,14 @@
   <test name="ERS_Ln9.ne3pg3_ne3pg3_mg37.F2000_C7.derecho_intel.cam-outfrq_se_cslam_analy_ic">
     <phase name="RUN">
       <status>FAIL</status>
-      <comment>known RUN failure due to missing components</comment>
+      <comment>Known RUN failure due to missing components which are needed as input to PUMAS</comment>
+    </phase>
+  </test>
+
+  <test name="ERS_D_Ln9.ne3pg3_ne3pg3_mg37.F2000_C7.derecho_gnu.cam-outfrq_se_cslam_analy_ic">
+    <phase name="RUN">
+      <status>FAIL</status>
+      <comment>Known RUN failure due to missing components which are needed as input to PUMAS</comment>
     </phase>
   </test>
 
