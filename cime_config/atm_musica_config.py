@@ -10,7 +10,7 @@ MUSICA_CCPP_SCHEME_NAMES = frozenset(("musica_ccpp", "musica_ccpp_photolysis",
                                       "musica_ccpp_chemistry"))
 MUSICA_CONFIG_DIR_NAME = "musica_configurations"
 MUSICA_REPO_URL = "https://github.com/NCAR/musica.git"
-MUSICA_TAG = "25fff7ae42d146bf3f83ad5ac18b3caac8701ddd"
+MUSICA_TAG = "97dc7845a5abf9c1d09e7bd0d36c33ce55525e57"
 CHEMISTRY_DATA_REPO_URL = "https://github.com/NCAR/cam-sima-chemistry-data.git"
 CHEMISTRY_DATA_TAG = "1ea9d1b8b04980738894d30a864f9a000daf2e5c"
 
