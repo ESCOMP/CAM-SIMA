@@ -830,14 +830,16 @@ def write_use_statements(outfile, use_stmts, indent):
 ######
 
 def get_dimension_info(hvar):
-    """Retrieve dimension information from <hvar>.
-       Return the following values:
-       - The local variable name of the vertical dimension (or None)
-       - True if <hvar> has one dimension which is a horizontal dimension or
-            if <hvar> has two dimensions (horizontal and vertical)
-       - Flag if any dimensions are number_of_ccpp_constituents and needs
-            reading separate variables by constituent and reassembled into
-            host model indices.
+    """
+    Retrieve dimension information from <hvar>.
+    Return the following values:
+    - Local name of the vertical dimension ('lev', 'ilev', or None)
+    - True if <hvar> has supported dimensions for file I/O
+    - Reason string if dimensions are unsupported (empty string otherwise)
+    - True if <hvar> has a constituent dimension (read per constituent as
+      <base_name>_<constituent>)
+    - True if <hvar> is 2-D (horizontal, extra) without a vertical or
+      constituent dimension (read from numbered <base_name><N> variables)
     """
     vdim_name = None
     legal_dims = False
@@ -846,10 +848,15 @@ def get_dimension_info(hvar):
     dims = hvar.get_dimensions()
     levnm = hvar.has_vertical_dimension()
     has_constituent_dim = any('number_of_ccpp_constituents' in dim for dim in dims)
+    # Check for 2-D (horizontal, extra) variables like dust_size_bin_dimension
+    # that are read from numbered <base_name><N> variables in the file:
+    has_indexed_dim = ((len(dims) == 2) and (not levnm) and
+                       (not has_constituent_dim) and
+                       is_horizontal_dimension(dims[0]))
 
-    # <hvar> is only 'legal' for 2 or 3 dimensional fields (i.e., 1 or 2
-    #    dimensional variables).
-    # The second dimension must either be vertical or number of constituents.
+    # Variables must start with a horizontal dimension.
+    # Standard variables allow up to 3 dimensions: (horizontal, vertical, [extra]).
+    # Constituent and indexed 2-D variables are handled as special cases below.
     # XXgoldyXX: If we ever need to read scalars, it would have to be
     #            done using global attributes, not 'infld'.
     ldims = len(dims)
@@ -862,12 +869,14 @@ def get_dimension_info(hvar):
         suff = "; "
     # end if
 
-    if has_constituent_dim:
+    if has_constituent_dim and hvar.has_horizontal_dimension():
         # A special case where any dimensions include number_of_ccpp_constituents,
         # in this case the variable needs to be suffixed by an underscore plus the constituent name
         # and read and reassembled separately into host model constituent indices
         # based on constituent name.
         # This case will be handled separately.
+        legal_dims = True
+    elif has_indexed_dim:
         legal_dims = True
     elif (ldims > 3) or ((ldims > 1) and (not levnm)):
         # The regular case where the second dimension must be vertical,
@@ -937,18 +946,16 @@ def get_dimension_info(hvar):
         # end if
     # end if
 
-    return vdim_name, legal_dims, fail_reason, has_constituent_dim
+    return vdim_name, legal_dims, fail_reason, has_constituent_dim, has_indexed_dim
 
 def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
                                phys_check_fname_str, constituent_set,
                                vars_init_value, set_before_use):
 
     """
-    Write the "physics_read_data" subroutine, which
-    is used to initialize required physics variables
-    by reading in the values from an Initial Conditions
-    (IC) input file. This will only be done for registry
-    variables which contain
+    Write the "physics_read_data" subroutine, which initializes required,
+    uninitialized CCPP suite input variables by reading them from an Initial
+    Conditions (IC) file.
     """
 
     # ---------------------------------
@@ -979,7 +986,7 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
         call_string_key = f"case ('{var_stdname}')"
 
         # Extract vertical level variable:
-        levnm, call_read_field, reason, has_constituent_read = get_dimension_info(hvar)
+        levnm, call_read_field, reason, has_constituent_read, has_indexed_read = get_dimension_info(hvar)
         if hvar.get_prop_value('protected'):
             call_read_field = False
             if reason:
@@ -996,6 +1003,8 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
             if has_constituent_read:
                 # Special case for constituent-dimension variables.
                 call_str = f"call read_constituent_dimensioned_field(const_props, file, '{var_stdname}', input_var_names(:,name_idx), "
+            elif has_indexed_read:
+                call_str = f"call read_indexed_dimensioned_field(file, '{var_stdname}', input_var_names(:,name_idx), "
             else:
                 # Replace vertical dimension with local name
                 call_str = "call read_field(file, " +                             \
@@ -1042,7 +1051,8 @@ def write_phys_read_subroutine(outfile, host_dict, host_vars, host_imports,
                  ["physics_data", ["read_field", "find_input_name_idx",
                                    "no_exist_idx", "init_mark_idx",
                                    "prot_no_init_idx", "const_idx",
-                                   "read_constituent_dimensioned_field"]],
+                                   "read_constituent_dimensioned_field",
+                                   "read_indexed_dimensioned_field"]],
                  ["cam_ccpp_cap", ["ccpp_physics_suite_variables",
                                    "cam_constituents_array",
                                    "cam_model_const_properties"]],
@@ -1360,24 +1370,32 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
         call_string_key = f"case ('{var_stdname}')"
 
         # Extract vertical level variable:
-        levnm, call_check_field, reason, has_constituent_read = get_dimension_info(hvar)
+        levnm, call_check_field, reason, has_constituent_read, has_indexed_read = get_dimension_info(hvar)
 
-        # If this is a constituent-indexed field, do not check it for now.
-        if has_constituent_read:
+        # Checking is not implemented for indexed-dimensioned fields.
+        if has_indexed_read:
             continue
         # end if
 
         # Set "check_field" call string:
         if call_check_field:
-            call_str = "call check_field(file, input_var_names(:,name_idx), "
+            if has_constituent_read:
+                call_str = "call check_constituent_dimensioned_field(const_props, file, input_var_names(:,name_idx), "
+            else:
+                call_str = "call check_field(file, input_var_names(:,name_idx), "
+            # end if
             if levnm is not None:
                 call_str += f"'{levnm}', "
             # end if
-            call_str += f"timestep, {var_locname}, '{var_stdname}', "
+            call_str += f"timestep, {var_locname}, "
+            if not has_constituent_read:
+                call_str += f"'{var_stdname}', "
+            # end if
             call_str += "min_difference, min_relative_value, is_first, diff_found)"
         else:
-            # For check field, don't endrun
-            call_str = f"! do nothing - '{var_locname}' can't be checked against a file because {reason}"
+            # For check field, don't endrun; still initialize diff_found for the
+            # shared check after the select-case.
+            call_str = f"diff_found = .false. ! '{var_locname}' can't be checked against a file because {reason}"
         # end if
         # Add string to dictionary:
         call_string_dict[call_string_key] = call_str
@@ -1397,6 +1415,7 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
                  ["physics_data", ["check_field", "find_input_name_idx",
                                    "no_exist_idx", "init_mark_idx",
                                    "prot_no_init_idx", "const_idx",
+                                   "check_constituent_dimensioned_field",
                                    "flush_check_field_verbose"]],
                  ["cam_ccpp_cap", ["ccpp_physics_suite_variables",
                                    "cam_constituents_array",
@@ -1503,15 +1522,16 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.write("allocate(file)", 2)
     outfile.write("call cam_pio_openfile(file, ncdata_check_loc, " +          \
                   "pio_nowrite, log_info=.false.)", 2)
+    outfile.write("const_props => cam_model_const_properties()", 2)
 
     # Loop over physics suites:
     outfile.comment("Loop over CCPP physics/chemistry suites:", 2)
     outfile.write("do suite_idx = 1, size(suite_names, 1)", 2)
     outfile.blank_line()
 
-    # Determine physics suite required variables:
-    outfile.comment("Search for all needed CCPP input variables, so " +       \
-                    "that they can be read from input file if need be:", 3)
+    # Query suite output variables to compare against the check file:
+    outfile.comment("Query CCPP output variables modified by the suite " +    \
+                    "for comparison against the check file:", 3)
     outfile.write("call ccpp_physics_suite_variables(suite_names" +           \
                   "(suite_idx), ccpp_required_data, errmsg, errflg, " +       \
                   "input_vars=.false., output_vars=.true.)", 4)
@@ -1585,7 +1605,6 @@ def write_phys_check_subroutine(outfile, host_dict, host_vars, host_imports,
     outfile.blank_line()
     outfile.comment("Check constituent variables", 2)
     outfile.write("field_data_ptr => cam_constituents_array()", 2)
-    outfile.write("const_props => cam_model_const_properties()", 2)
     outfile.blank_line()
     outfile.write("do constituent_idx = 1, size(const_props)", 2)
     outfile.comment("Check if constituent standard name in registered SIMA standard names list:", 3)

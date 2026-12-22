@@ -417,6 +417,7 @@ contains
        call ESMF_LogWrite(subname//' called', ESMF_LOGMSG_INFO)
     end if
 
+    call shr_log_getLogUnit(shrlogunit)
     call shr_log_setLogUnit(iulog)
 
     !----------------------------------------------------------------------------
@@ -738,7 +739,7 @@ contains
           allocate(ownedElemCoords(spatialDim*numOwnedElements), stat=ierr, errmsg=tempc1)
           call check_allocate(ierr, subname, 'ownedElemCoords(spatialDim*numOwnedElements)', &
                               file=__FILE__, line=__LINE__, errmsg=tempc1)
-          call ESMF_MeshGet(model_mesh, ownedElemCoords=ownedElemCoords)
+          call ESMF_MeshGet(model_mesh, ownedElemCoords=ownedElemCoords, rc=rc)
           if (ChkErr(rc,__LINE__,u_FILE_u)) return
           do n = 1,lsize
              lonMesh(n) = ownedElemCoords(2*n-1)
@@ -916,6 +917,7 @@ contains
           call ESMF_LogWrite('CAM - Initialize-Data-Dependency Returning to mediator without doing tphysbc', &
                ESMF_LOGMSG_INFO, rc=rc)
           if (ChkErr(rc,__LINE__,u_FILE_u)) return
+          call shr_log_setLogUnit (shrlogunit)
           return
        end if
 
@@ -1103,7 +1105,7 @@ contains
     ! Determine current time
     !--------------------------------
 
-    call ESMF_ClockGet(clock, currTime=currTime)
+    call ESMF_ClockGet(clock, currTime=currTime, rc=rc)
     if (ChkErr(rc,__LINE__,u_FILE_u)) return
 
     call ESMF_ClockGetNextTime(clock, nextTime=nextTime, rc=rc)
@@ -1263,7 +1265,7 @@ contains
     if (ChkErr(rc,__LINE__,u_FILE_u)) return
     call shr_cal_ymd2date(yr_sync, mon_sync, day_sync, ymd_sync)
 
-    if ((ymd /= ymd_sync) .and. (tod /= tod_sync))then
+    if ((ymd /= ymd_sync) .or. (tod /= tod_sync))then
        write(iulog,*)' cam ymd=',ymd     ,'  cam tod= ',tod
        write(iulog,*)'sync ymd=',ymd_sync,' sync tod= ',tod_sync
        call shr_sys_abort(subname//': CAM clock is not in sync with master Sync Clock')
@@ -1345,6 +1347,30 @@ contains
        call ESMF_LogWrite(subname//'setting alarms for' // trim(name), ESMF_LOGMSG_INFO)
 
        !----------------
+       ! Stop alarm
+       !----------------
+       call NUOPC_CompAttributeGet(gcomp, name='stop_option', value=stop_option, rc=rc)
+       if (ChkErr(rc,__LINE__,u_FILE_u)) return
+
+       call NUOPC_CompAttributeGet(gcomp, name='stop_n', value=cvalue, rc=rc)
+       if (ChkErr(rc,__LINE__,u_FILE_u)) return
+       read(cvalue,*) stop_n
+
+       call NUOPC_CompAttributeGet(gcomp, name='stop_ymd', value=cvalue, rc=rc)
+       if (ChkErr(rc,__LINE__,u_FILE_u)) return
+       read(cvalue,*) stop_ymd
+
+       call alarmInit(mclock, stop_alarm, stop_option, &
+            opt_n   = stop_n,           &
+            opt_ymd = stop_ymd,         &
+            RefTime = mcurrTime,        &
+            alarmname = 'alarm_stop', rc=rc)
+       if (ChkErr(rc,__LINE__,u_FILE_u)) return
+
+       call ESMF_AlarmSet(stop_alarm, clock=mclock, rc=rc)
+       if (ChkErr(rc,__LINE__,u_FILE_u)) return
+
+       !----------------
        ! Restart alarm
        !----------------
        call NUOPC_CompAttributeGet(gcomp, name='restart_option', value=restart_option, rc=rc)
@@ -1366,30 +1392,6 @@ contains
        if (ChkErr(rc,__LINE__,u_FILE_u)) return
 
        call ESMF_AlarmSet(restart_alarm, clock=mclock, rc=rc)
-       if (ChkErr(rc,__LINE__,u_FILE_u)) return
-
-       !----------------
-       ! Stop alarm
-       !----------------
-       call NUOPC_CompAttributeGet(gcomp, name='stop_option', value=stop_option, rc=rc)
-       if (ChkErr(rc,__LINE__,u_FILE_u)) return
-
-       call NUOPC_CompAttributeGet(gcomp, name='stop_n', value=cvalue, rc=rc)
-       if (ChkErr(rc,__LINE__,u_FILE_u)) return
-       read(cvalue,*) stop_n
-
-       call NUOPC_CompAttributeGet(gcomp, name='stop_ymd', value=cvalue, rc=rc)
-       if (ChkErr(rc,__LINE__,u_FILE_u)) return
-       read(cvalue,*) stop_ymd
-
-       call alarmInit(mclock, stop_alarm, stop_option, &
-            opt_n   = stop_n,           &
-            opt_ymd = stop_ymd,         &
-            RefTime = mcurrTime,           &
-            alarmname = 'alarm_stop', rc=rc)
-       if (ChkErr(rc,__LINE__,u_FILE_u)) return
-
-       call ESMF_AlarmSet(stop_alarm, clock=mclock, rc=rc)
        if (ChkErr(rc,__LINE__,u_FILE_u)) return
 
     end if
@@ -1441,7 +1443,7 @@ contains
     if (ChkErr(rc,__LINE__,u_FILE_u)) return
 
     ! Determine if time to write restart
-    call ESMF_ClockGet(clock, currTime=currTime)
+    call ESMF_ClockGet(clock, currTime=currTime, rc=rc)
     if (ChkErr(rc,__LINE__,u_FILE_u)) return
     call ESMF_ClockGetNextTime(clock, nextTime=nextTime, rc=rc)
     if (ChkErr(rc,__LINE__,u_FILE_u)) return
@@ -2003,7 +2005,7 @@ contains
           else if (lrank == 2) then
 
              ! There is an output variable for each element of the undistributed dimension
-             call ESMF_FieldGet(lfield, ungriddedUBound=ungriddedUBound, rc=rc)
+             call ESMF_FieldGet(lfield, ungriddedUBound=ungriddedUBound, gridToFieldMap=gridToFieldMap, rc=rc)
              if (chkerr(rc,__LINE__,u_FILE_u)) return
              call ESMF_FieldGet(lfield, farrayPtr=fldptr2d, rc=rc)
              if (ChkErr(rc,__LINE__,u_FILE_u)) return
@@ -2090,13 +2092,15 @@ contains
          yr_spec=yr_spec, mon_spec=mon_spec, day_spec=day_spec, sec_spec= sec_spec)
 
     if (masterproc) then
+       restart_pfile = interpret_filename_spec('rpointer.cpl.%y-%m-%d-%s',&
+                   yr_spec=yr_spec, mon_spec=mon_spec, day_spec=day_spec, sec_spec= sec_spec )
        write(iulog,*) ' In this configuration, there is no mediator'
        write(iulog,*) ' Normally, the mediator restart file provides the restart time info'
        write(iulog,*) ' In this case, CAM will create the rpointer.cpl and cpl restart file'
        write(iulog,*) ' containing this information'
        write(iulog,*) ' writing rpointer file for driver clock info, rpointer.cpl'
        write(iulog,*) ' writing restart clock info for driver= '//trim(restart_file)
-       open(newunit=unitn, action='write', file='rpointer.cpl', form='FORMATTED')
+       open(newunit=unitn, action='write', file=trim(restart_pfile), form='FORMATTED')
        write(unitn,'(a)') trim(restart_file)
        close(unitn)
     end if

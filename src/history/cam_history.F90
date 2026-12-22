@@ -9,10 +9,11 @@ module cam_history
    !
    !-----------------------------------------------------------------------
 
-   use shr_kind_mod,         only: cl=>SHR_KIND_CL
+   use shr_kind_mod,         only: cl=>SHR_KIND_CL, r8=>SHR_KIND_R8
    use cam_hist_file,        only: hist_file_t
    use hist_field,           only: hist_field_info_t
    use hist_hash_table,      only: hist_hash_table_t
+   use cam_history_support,  only: max_string_len
 
    implicit none
    private
@@ -32,6 +33,8 @@ module cam_history
    public :: history_wrap_up        ! Process history files at end of timestep or run
    public :: init_restart_history   ! Initialize history fields on restart file, if necessary
    public :: write_restart_history  ! Write restart files, if necessary
+   public :: read_restart_history   ! Read restart files, if necessary
+   public :: overwrite_history
 
    ! Helper functions
    public :: is_history_field_active ! Check if a field is active on any history file
@@ -54,6 +57,14 @@ module cam_history
    integer                          :: num_possible_fields
    logical,           allocatable   :: just_written(:)
    integer                          :: max_num_fields
+   ! Restart info
+   integer, allocatable :: num_frames(:)
+   logical, allocatable :: has_rh(:)
+   character(len=max_string_len), allocatable :: current_files(:,:)
+   character(len=max_string_len), allocatable :: rh_file_paths(:)
+   real(r8), allocatable :: beg_times(:)
+   integer, allocatable :: last_months_written(:)
+   integer, allocatable :: last_years_written(:)
 
 contains
 
@@ -77,7 +88,7 @@ contains
       call hist_read_namelist_config(nlfile, hist_configs, max_num_fields)
       allocate(just_written(size(hist_configs)), stat=ierr, errmsg=alloc_errmsg)
       if (ierr /= 0) then
-         write(errmsg,*) 'history_readnl: failed to allocate just_written; errmsg = ', alloc_errmsg
+         write(errmsg,*) 'history_readnl: failed to allocate just_written; errmsg = ', trim(alloc_errmsg)
          call endrun(errmsg)
       end if
       just_written = .false.
@@ -113,8 +124,7 @@ contains
       character(len=8)  :: out_frq_type
       logical           :: write_history, write_nstep0
       character(len=cl) :: filename_spec, prev_filename_spec
-      logical           :: restart
-      logical           :: month_changed
+      integer           :: mon_adj ! Current month, shifted by 12 across a year boundary
 
       ! Get nstep
       nstep = get_nstep()
@@ -125,20 +135,12 @@ contains
       ! Get current time
       call get_curr_date(yr, mon, day, ncsec)
 
-      ! peverwhee - TODO: remove when restarts are implemented
-      restart = .false.
-
       just_written = .false.
 
       ! Loop over history volumes
       do file_idx = 1, size(hist_configs)
          ! Determine if it's time to write!
-         if (nstep == 0) then
-            call hist_configs(file_idx)%set_last_year_written(yr)
-            call hist_configs(file_idx)%set_last_month_written(mon)
-         end if
          write_history = .false.
-         month_changed = .false.
          call hist_configs(file_idx)%output_freq_separate(out_frq_mult, out_frq_type)
          select case(trim(out_frq_type))
             case('step')
@@ -146,7 +148,7 @@ contains
                   write_history = .true.
                end if
             case('second')
-               nstep_freq = out_frq_mult / dtime
+               nstep_freq = nint(real(out_frq_mult, r8) / dtime)
                if (mod(nstep, nstep_freq) == 0) then
                   write_history = .true.
                end if
@@ -168,19 +170,16 @@ contains
             case('month')
                ! Determine if it has been out_frq_mult months since the
                !  last write
+               ! Use a local copy of the month so that the year-boundary
+               !  shift does not leak into later history volumes
                last_month_written = hist_configs(file_idx)%get_last_month_written()
-               if (mon < last_month_written) then
-                  mon = mon + 12
-                  month_changed = .true.
+               mon_adj = mon
+               if (mon_adj < last_month_written) then
+                  mon_adj = mon_adj + 12
                end if
-               if ((mon - last_month_written == out_frq_mult) .and. ncsec == 0 .and. day == 1) then
+               if ((mon_adj - last_month_written == out_frq_mult) .and. ncsec == 0 .and. day == 1) then
                   write_history = .true.
-                  if (month_changed) then
-                     last_month_written = mon - 12
-                  else
-                     last_month_written = mon
-                  end if
-                  call hist_configs(file_idx)%set_last_month_written(last_month_written)
+                  call hist_configs(file_idx)%set_last_month_written(mon)
                end if
             case('year')
                ! Determine if it has been out_frq_mult years since the
@@ -252,7 +251,7 @@ contains
       !
       !-----------------------------------------------------------------------
       use shr_sys_mod,      only: shr_sys_getenv
-      use time_manager,     only: get_prev_time, get_curr_time
+      use time_manager,     only: get_prev_time, get_curr_time, get_curr_date
       use spmd_utils,       only: mpicom, masterprocid, masterproc
       use mpi,              only: mpi_character
       use cam_abortutils,   only: endrun
@@ -271,6 +270,7 @@ contains
       !
       integer :: file_idx          ! file, field indices
       integer :: day, sec          ! day and seconds from base date
+      integer :: yr, mon, mday, tod ! current date
       integer :: rcode             ! shr_sys_getenv return code
       character(len=*), parameter :: subname = 'history_init_files: '
 
@@ -319,11 +319,16 @@ contains
 
       ! Set up hist fields on each user-specified file
       do file_idx = 1, size(hist_configs)
-         ! Time at beginning of current averaging interval.
-         call hist_configs(file_idx)%set_beg_time(day, sec)
-
          ! Set up fields and buffers
-         call hist_configs(file_idx)%set_up_fields(possible_field_list)
+         call hist_configs(file_idx)%set_up_fields(possible_field_list, day, sec)
+      end do
+
+      ! Initialize the last month and year written to the current date
+      ! On restart runs, these are overwritten with the values from the restart file.
+      call get_curr_date(yr, mon, mday, tod)
+      do file_idx = 1, size(hist_configs)
+         call hist_configs(file_idx)%set_last_year_written(yr)
+         call hist_configs(file_idx)%set_last_month_written(mon)
       end do
 
       ! Deallocate the possible field list hash table
@@ -605,6 +610,9 @@ contains
          num_levels = 1
       end if
 
+      ! Default unmapped dimensions to 1:1 before querying grid bounds.
+      dimbounds(:,1) = 1
+      dimbounds(:,2) = 1
       call cam_grid_get_array_bounds(grid_decomp, dimbounds)
 
       call cam_grid_dimensions(grid_decomp, grid_dims, rank)
@@ -960,6 +968,57 @@ contains
       end do
 
    end subroutine write_restart_history
+
+!#######################################################################
+
+   subroutine read_restart_history(restart_file)
+      use pio,              only: file_desc_t
+      use cam_hist_restart, only: hist_restart_read
+      ! Dummy variables
+      type(file_desc_t), intent(inout) :: restart_file
+
+      if (max_num_fields == 0) then
+        ! Don't do anything if there aren't any history fields
+        return
+      end if
+
+      call hist_restart_read(restart_file, hist_configs, has_rh, rh_file_paths, num_frames, current_files, &
+           beg_times, last_months_written, last_years_written)
+
+   end subroutine read_restart_history
+
+!#######################################################################
+
+   subroutine overwrite_history()
+      ! Local variables
+      integer :: config_idx
+
+      if (.not. allocated(num_frames)) then
+         return
+      end if
+
+      ! Overwrite hist configs with restart info
+      do config_idx = 1, size(hist_configs)
+         call hist_configs(config_idx)%overwrite_restart_info(num_frames(config_idx), current_files(config_idx,:), &
+              beg_times(config_idx), last_months_written(config_idx), last_years_written(config_idx))
+         ! Reopen any partially written history file(s) so that output
+         ! continues to be appended to them
+         call hist_configs(config_idx)%reopen_files()
+      end do
+
+      ! No need to do anything else if there are no .rhX. files!
+      if (.not. any(has_rh)) then
+         return
+      end if
+
+      do config_idx = 1, size(hist_configs)
+         if (has_rh(config_idx)) then
+            call hist_configs(config_idx)%read_rh_file(rh_file_paths(config_idx))
+         end if
+      end do
+
+   end subroutine overwrite_history
+
 !#######################################################################
 
    recursive function get_entry_by_name(listentry, name) result(entry)

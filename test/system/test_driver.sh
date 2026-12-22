@@ -216,6 +216,33 @@ if [ $# -gt 0 ]; then
   perr "Unrecognized arguments: '$*'"
 fi
 
+# Check out the optional scotch submodule for regression tests
+# if we forgot to check it out.
+scotch_ready() {
+  [ -d "${scotch_dir}/src" ] || return 1
+  scotch_status="$("${fleximod}" -C "${CAM_ROOT}" status scotch 2>/dev/null)" || return 1
+
+  # Require a positive "at tag" or "at hash" status line.
+  # Other statuses (no remote, no .git, or a git-fleximod failure)
+  # do not say "out of sync" but are not usable checkouts.
+  echo "${scotch_status}" | grep -Eq '^ [ M] +scotch +at (tag|hash) '
+}
+if [ "${cesm_test_suite}" != "none" ] && ! $namelists_only ; then
+  scotch_dir="${CAM_ROOT}/src/dynamics/mpas/scotch"
+  fleximod="${CAM_ROOT}/bin/git-fleximod"
+  if ! scotch_ready; then
+    echo "Scotch submodule at ${scotch_dir} is missing or does not match .gitmodules; updating it"
+    "${fleximod}" -C "${CAM_ROOT}" update scotch
+    if ! scotch_ready; then
+      echo "ERROR: Could not check out the Scotch submodule, which CAM-SIMA regression tests require."
+      echo "       Check network access to the Scotch repository and for local modifications in ${scotch_dir},"
+      echo "       then from ${CAM_ROOT} run:"
+      echo "         ./bin/git-fleximod update scotch"
+      exit 1
+    fi
+  fi
+fi
+
 #will attach timestamp onto end of script name to prevent overwriting
 start_date="`date --iso-8601=seconds`"
 cur_time=`date '+%H%M%S'`
@@ -640,6 +667,17 @@ if [ "${cesm_test_suite}" != "none" -a -n "${cesm_test_mach}" ]; then
       testargs="${testargs} --xml-driver ${xml_driver}"
     fi
 
+    ## Command to regenerate the cs.status.<test_id> script so that it
+    ## labels the known failures listed in expected_failures.xml.
+    ## This must run after create_test, which creates the default cs.status file.
+    xfail_file="${CAM_ROOT}/cime_config/testdefs/expected_failures.xml"
+    cs_status_cmd="python3 -c \"import sys; "
+    cs_status_cmd+="sys.path.insert(0, '${CIME_ROOT}'); "
+    cs_status_cmd+="from CIME.cs_status_creator import create_cs_status; "
+    cs_status_cmd+="create_cs_status(test_root='${cesm_testdir}', "
+    cs_status_cmd+="test_id='${test_id}', "
+    cs_status_cmd+="extra_args='--expected-fails-file ${xfail_file}')\""
+
     echo ""
     echo "CESM test results will be in: ${cesm_testdir}" | tee -a ${logfile}
     echo "Running ./create_test ${testargs}"             | tee -a ${logfile}
@@ -648,6 +686,7 @@ if [ "${cesm_test_suite}" != "none" -a -n "${cesm_test_mach}" ]; then
       echo "cd ${script_dir}" >> ${submit_script_cime}
       echo "module load python" >> ${submit_script_cime}
       echo './create_test' ${testargs} >> ${submit_script_cime}
+      echo "${cs_status_cmd}" >> ${submit_script_cime}
       chmod u+x ${submit_script_cime}
       qsub ${submit_script_cime}
     fi
@@ -655,6 +694,7 @@ if [ "${cesm_test_suite}" != "none" -a -n "${cesm_test_mach}" ]; then
     if [ "${hostname:0:2}" == "de" ]; then
       echo "cd ${script_dir}" >> ${submit_script_cime}
       echo './create_test' ${testargs} >> ${submit_script_cime}
+      echo "${cs_status_cmd}" >> ${submit_script_cime}
       chmod u+x ${submit_script_cime}
       qsub ${submit_script_cime}
    fi
@@ -662,6 +702,7 @@ if [ "${cesm_test_suite}" != "none" -a -n "${cesm_test_mach}" ]; then
     if [ "${hostname:0:6}" == "hobart" ]; then
       echo "cd ${script_dir}" >> ${submit_script_cime}
       echo './create_test' ${testargs} >> ${submit_script_cime}
+      echo "${cs_status_cmd}" >> ${submit_script_cime}
       if [ "${submit_script}" != "${submit_script_cime}" ]; then
         chmod u+x ${submit_script_cime}
         qsub ${submit_script_cime}
@@ -671,6 +712,7 @@ if [ "${cesm_test_suite}" != "none" -a -n "${cesm_test_mach}" ]; then
     if [ "${hostname:0:5}" == "izumi" ]; then
       echo "cd ${script_dir}" >> ${submit_script_cime}
       echo './create_test' ${testargs} >> ${submit_script_cime}
+      echo "${cs_status_cmd}" >> ${submit_script_cime}
       if [ "${submit_script}" != "${submit_script_cime}" ]; then
         chmod u+x ${submit_script_cime}
         qsub ${submit_script_cime}
@@ -681,6 +723,7 @@ if [ "${cesm_test_suite}" != "none" -a -n "${cesm_test_mach}" ]; then
       echo "cd ${script_dir}" >> ${submit_script_cime}
       echo "module load python" >> ${submit_script_cime}
       echo './create_test' ${testargs} >> ${submit_script_cime}
+      echo "${cs_status_cmd}" >> ${submit_script_cime}
       chmod u+x ${submit_script_cime}
       qsub ${submit_script_cime}
     fi

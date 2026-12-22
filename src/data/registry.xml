@@ -11,6 +11,7 @@
   <metadata_file>$SRCROOT/src/physics/ncar_ccpp/schemes/rrtmgp/objects/ccpp_optical_props.meta</metadata_file>
   <metadata_file>$SRCROOT/src/physics/ncar_ccpp/schemes/rrtmgp/objects/ccpp_source_functions.meta</metadata_file>
   <!-- END Metadata files provided by RRTMGP via atmospheric_physics -->
+  <metadata_file>$SRCROOT/src/physics/ncar_ccpp/schemes/tempo/module_mp_tempo_cfgs.meta</metadata_file>
   <metadata_file>$SRCROOT/src/physics/ncar_ccpp/to_be_ccppized/coords_1d.meta</metadata_file>
   <metadata_file>$SRCROOT/src/utils/spmd_utils.meta</metadata_file>
   <metadata_file>$SRCROOT/src/control/cam_control_mod.meta</metadata_file>
@@ -398,7 +399,8 @@
     <variable local_name="teout"
               standard_name="vertically_integrated_total_energy_using_dycore_energy_formula_at_end_of_physics_timestep"
               units="J m-2" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="TEOUT">
       <long_name>Total energy using dynamical core formula at the end of physics timestep</long_name>
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0</initial_value>
@@ -754,6 +756,43 @@
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_AST</ic_file_input_names>
     </variable>
+    <!-- cmeliq and prec_sh are read from the snapshot until the macrophysics (CLUBB) and
+         shallow convection which calculate them are available in CAM-SIMA -->
+    <variable local_name="cmeliq"
+              standard_name="rate_of_condensation_minus_evaporation_for_cloud_liquid_water_mixing_ratio_wrt_moist_air_and_condensed_water"
+              units="kg kg-1 s-1" type="real" kind="kind_phys"
+              allocatable="allocatable">
+      <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
+      <initial_value>0.0_kind_phys</initial_value>
+      <ic_file_input_names>pbuf_CMELIQ</ic_file_input_names>
+    </variable>
+    <!-- PUMAS precipitation efficiency accumulators (PE, APRL, PEFRAC diagnostics), which persist
+         across timesteps (CAM physics buffer fields ACPRECL, ACGCME and ACNUM).
+         ACNUM is an integer in CAM; it is real here so that it can be read from the snapshot. -->
+    <variable local_name="acprecl"
+              standard_name="accumulated_stratiform_precipitation_rate_for_precipitation_efficiency"
+              units="m s-1" type="real" kind="kind_phys"
+              allocatable="allocatable">
+      <dimensions>horizontal_dimension</dimensions>
+      <initial_value>0.0_kind_phys</initial_value>
+      <ic_file_input_names>pbuf_ACPRECL</ic_file_input_names>
+    </variable>
+    <variable local_name="acgcme"
+              standard_name="accumulated_cloud_liquid_condensation_rate_for_precipitation_efficiency"
+              units="m s-1" type="real" kind="kind_phys"
+              allocatable="allocatable">
+      <dimensions>horizontal_dimension</dimensions>
+      <initial_value>0.0_kind_phys</initial_value>
+      <ic_file_input_names>pbuf_ACGCME</ic_file_input_names>
+    </variable>
+    <variable local_name="acnum"
+              standard_name="number_of_timesteps_accumulated_for_precipitation_efficiency"
+              units="count" type="real" kind="kind_phys"
+              allocatable="allocatable">
+      <dimensions>horizontal_dimension</dimensions>
+      <initial_value>0.0_kind_phys</initial_value>
+      <ic_file_input_names>pbuf_ACNUM</ic_file_input_names>
+    </variable>
 
     <!-- cam_in Variables -->
     <variable local_name="aldif"
@@ -852,7 +891,9 @@
               allocatable="allocatable">
       <dimensions>horizontal_dimension dust_size_bin_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
-      <ic_file_input_names>dstflx cam_in_dstflx</ic_file_input_names>
+      <!-- these names are prefixes, the bin index is appended by physics_data::read_indexed_dimensioned_field
+           to form cam_in_dstflx_bin1..4 -->
+      <ic_file_input_names>dstflx_bin cam_in_dstflx_bin</ic_file_input_names>
     </variable>
 
     <variable local_name="fco2_lnd"
@@ -1128,7 +1169,7 @@
               allocatable="allocatable">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
-      <ic_file_input_names>bcphiwet cam_out_bcphidwet</ic_file_input_names>
+      <ic_file_input_names>bcphiwet cam_out_bcphiwet</ic_file_input_names>
     </variable>
     <variable local_name="bcphodry"
               standard_name="dry_deposition_flux_of_hydrophobic_black_carbon_at_surface_to_coupler"
@@ -1590,7 +1631,7 @@
               allocatable="allocatable" restart="true"
               diagnostic_name="TPERT">
       <dimensions>horizontal_dimension</dimensions>
-      <initial_value>273.15_kind_phys</initial_value>
+      <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>tpert pbuf_tpert</ic_file_input_names>
     </variable>
     <variable local_name="wsedl"
@@ -1846,7 +1887,8 @@
     <variable local_name="shfrc"
               standard_name="shallow_convective_cloud_area_fraction_from_shallow_convection"
               units="fraction" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="SH_FRAC">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <!-- only used if use_shfrc is .true. -->
       <initial_value>0.0_kind_phys</initial_value>
@@ -2127,7 +2169,6 @@
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_NPCCN</ic_file_input_names>
     </variable>
-    <!-- the below dust size bin dimensions are problematic: -->
     <variable local_name="nacon"
               standard_name="dust_number_concentration_by_size_bin_for_contact_freezing"
               units="m-3" type="real" kind="kind_phys"
@@ -2247,7 +2288,8 @@
     <variable local_name="cldfsnow"
               standard_name="liquid_plus_snow_stratiform_cloud_area_fraction"
               units="fraction" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="CLDFSNOW">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>unset_real</initial_value>
       <ic_file_input_names>CLDFSNOW pbuf_CLDFSNOW</ic_file_input_names>
@@ -2255,7 +2297,8 @@
     <variable local_name="cldfgrau"
               standard_name="liquid_plus_graupel_stratiform_cloud_area_fraction"
               units="fraction" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="CLDFGRAU">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>unset_real</initial_value>
       <ic_file_input_names>CLDFGRAU pbuf_CLDFGRAU</ic_file_input_names>
@@ -2263,7 +2306,8 @@
     <variable local_name="icgrauwp"
               standard_name="stratiform_in_cloud_graupel_water_path"
               units="kg m-2" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="ICGRAUWP">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>unset_real</initial_value>
       <ic_file_input_names>ICGRAUWP pbuf_ICGRAUWP</ic_file_input_names>
@@ -2271,7 +2315,8 @@
     <variable local_name="degrau"
               standard_name="effective_diameter_of_stratiform_cloud_graupel_particle_for_radiation"
               units="m" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="DEGRAU">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>unset_real</initial_value>
       <ic_file_input_names>DEGRAU pbuf_DEGRAU</ic_file_input_names>
@@ -2279,7 +2324,8 @@
     <variable local_name="lamc"
               standard_name="slope_of_droplet_distribution_for_optics"
               units="1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="LAMBDAC">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>LAMBDAC pbuf_LAMBDAC</ic_file_input_names>
@@ -2287,7 +2333,8 @@
     <variable local_name="pgam"
               standard_name="size_distribution_shape_parameter_for_microphysics"
               units="1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="MU">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>MU pbuf_MU</ic_file_input_names>
@@ -2295,7 +2342,8 @@
     <variable local_name="iclwpth"
               standard_name="in_cloud_liquid_water_path_for_radiation"
               units="kg m-2" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="ICLWP">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>ICLWP pbuf_ICLWP</ic_file_input_names>
@@ -2303,7 +2351,8 @@
     <variable local_name="iciwpth"
               standard_name="in_cloud_ice_water_path"
               units="kg m-2" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="ICIWP">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>ICIWP pbuf_ICIWP</ic_file_input_names>
@@ -2311,7 +2360,8 @@
     <variable local_name="icswpth"
               standard_name="in_cloud_snow_water_path"
               units="kg m-2" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="ICSWP">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>ICSWP pbuf_ICSWP</ic_file_input_names>
@@ -2319,7 +2369,8 @@
     <variable local_name="dei"
               standard_name="effective_diameter_of_stratiform_cloud_ice_crystal_for_radiation"
               units="um" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="DEI">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>DEI pbuf_DEI</ic_file_input_names>
@@ -2327,7 +2378,8 @@
     <variable local_name="des"
               standard_name="effective_diameter_of_stratiform_snow_crystal_for_radiation"
               units="um" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="DES">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>DES pbuf_DES</ic_file_input_names>
@@ -2400,7 +2452,8 @@
     <variable local_name="qrs"
               standard_name="tendency_of_dry_air_enthalpy_at_constant_pressure_due_to_shortwave_radiation_adjusted_by_air_pressure_thickness"
               units="J Pa kg-1 s-1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="QRS">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>QRS pbuf_QRS</ic_file_input_names>
@@ -2408,7 +2461,8 @@
     <variable local_name="qrl"
               standard_name="tendency_of_dry_air_enthalpy_at_constant_pressure_due_to_longwave_radiation_adjusted_by_air_pressure_thickness"
               units="J Pa kg-1 s-1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="QRL">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>QRL pbuf_QRL</ic_file_input_names>
@@ -2521,18 +2575,33 @@
       <ic_file_input_names>cnst_NUMSNO tnd_nsnow pbuf_tnd_nsnow</ic_file_input_names>
     </variable>
 
-
-    <!-- CAM with MPAS-like "convection-permitting" physics suite (EXPERIMENTAL) -->
-    <!-- Variables for "bl_gwdo" physics scheme -->
-    <!-- TODO: `var` may be related or even equivalent to `sgh`. Should come back to investigate when
-         this suite is fully implemented. -->
-    <variable local_name="var"
-              standard_name="standard_deviation_of_subgrid_orography"
-              units="m" type="real" kind="kind_phys"
+    <!-- MPAS-like "convection-permitting" physics suite (EXPERIMENTAL) -->
+    <!-- Variables for the TEMPO microphysics scheme (mp_tempo) -->
+    <variable local_name="nwfa2d"
+              standard_name="tendency_of_hygroscopic_aerosols_at_surface_adjacent_layer"
+              units="kg-1 s-1" type="real" kind="kind_phys"
               access="public" allocatable="allocatable">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
+      <ic_file_input_names>mpascp_nwfa2d</ic_file_input_names>
     </variable>
+    <variable local_name="nifa2d"
+              standard_name="tendency_of_nonhygroscopic_ice_nucleating_aerosols_at_surface_adjacent_layer"
+              units="kg-1 s-1" type="real" kind="kind_phys"
+              access="public" allocatable="allocatable">
+      <dimensions>horizontal_dimension</dimensions>
+      <initial_value>0.0_kind_phys</initial_value>
+      <ic_file_input_names>mpascp_nifa2d</ic_file_input_names>
+    </variable>
+    <variable local_name="volg"
+              standard_name="graupel_volume_in_dry_air"
+              units="m3 kg-1" type="real" kind="kind_phys"
+              constituent="true" advected="true">
+      <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
+      <initial_value>0.0_kind_phys</initial_value>
+      <ic_file_input_names>mpascp_volg</ic_file_input_names>
+    </variable>
+    <!-- Variables for the YSU orographic gravity wave drag scheme (bl_gwdo) -->
     <variable local_name="oc1"
               standard_name="convexity_of_subgrid_orography"
               units="1" type="real" kind="kind_phys"
@@ -2596,38 +2665,15 @@
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
     </variable>
-    <!-- Variables for "sf_mynn" physics scheme -->
+    <!-- Variables for the MYNN surface layer scheme (sf_mynn) -->
     <variable local_name="mavail"
               standard_name="surface_moisture_availability"
               units="1" type="real" kind="kind_phys"
               access="public" allocatable="allocatable">
       <dimensions>horizontal_dimension</dimensions>
-      <initial_value>0.0_kind_phys</initial_value>
+      <initial_value>1.0_kind_phys</initial_value>
     </variable>
-    <variable local_name="tsk"
-              standard_name="skin_temperature_at_surface"
-              units="K" type="real" kind="kind_phys"
-              access="public" allocatable="allocatable">
-      <dimensions>horizontal_dimension</dimensions>
-      <initial_value>273.15_kind_phys</initial_value>
-    </variable>
-    <!-- Variables for "bl_mynn" physics scheme -->
-    <variable local_name="nc"
-              standard_name="mass_number_concentration_of_cloud_liquid_water_droplets_in_dry_air"
-              units="kg-1" type="real" kind="kind_phys"
-              constituent="true" advected="true">
-      <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
-      <initial_value>0.0_kind_phys</initial_value>
-      <ic_file_input_names>mpascp_nc</ic_file_input_names>
-    </variable>
-    <variable local_name="ni"
-              standard_name="mass_number_concentration_of_cloud_ice_water_crystals_in_dry_air"
-              units="kg-1" type="real" kind="kind_phys"
-              constituent="true" advected="true">
-      <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
-      <initial_value>0.0_kind_phys</initial_value>
-      <ic_file_input_names>mpascp_ni</ic_file_input_names>
-    </variable>
+    <!-- Variables for the MYNN PBL scheme (bl_mynn) -->
     <variable local_name="nwfa"
               standard_name="mass_number_concentration_of_hygroscopic_aerosols_in_dry_air"
               units="kg-1" type="real" kind="kind_phys"
