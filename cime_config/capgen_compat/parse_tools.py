@@ -22,6 +22,7 @@ from metadata.parse_tools import (
     read_xml_file,
     find_schema_version,
     expand_nested_suites,
+    expand_sdf,
     write_xml_file,
     write_if_changed,
     open_if_changed,

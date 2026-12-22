@@ -71,7 +71,8 @@ try:
     # pylint change because of doctest import below
     from metadata_table import find_scheme_names
     #pylint: enable=redefined-outer-name
-    from parse_tools import read_xml_file
+    from parse_tools import expand_sdf, write_xml_file
+    from parse_tools import CCPPError
     ##XXgoldyXX: See note below about when these imports can be removed
     from ccpp_datafile import DatatableReport
     from ccpp_datafile import datatable_report
@@ -539,8 +540,13 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
     source_search    = [source_mods_dir, atm_schemes_path, atm_test_schemes_path]
     all_scheme_files = _find_metadata_files(source_search, find_scheme_names)
 
+    # Directory for SDFs whose nested suites have been expanded here,
+    # so that nested SDFs can be overridden from SourceMods:
+    expanded_sdf_dir = os.path.join(bldroot, "ccpp_expanded_sdfs")
+
     # Find the SDFs specified for this model build
-    sdfs = []
+    sdfs = []          # SDFs passed to capgen
+    cache_sdfs = []    # Every SDF used (top-level and nested), for the cache
     scheme_files = []
     scheme_names = set()
     xml_files = {} # key is scheme, value is xml file path
@@ -554,9 +560,35 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
           #Notify user that a test suite is being used
           _LOGGER.info("Using non-standard test suite: %s", sdf)
         # End if
-        sdfs.append(sdf_path)
+        # Expand any nested suites.  Nested SDFs are searched for in the
+        # same places as top-level SDFs (SourceMods first), then next to
+        # the SDF that references them:
+        try:
+            suite, nested_sdfs = expand_sdf(sdf_path, search_path=suite_search,
+                                            logger=_LOGGER)
+        except CCPPError as cerr:
+            emsg = f"ERROR: Unable to expand nested suites in '{sdf_path}':\n{cerr}"
+            raise CamAutoGenError(emsg) from cerr
+        # End try
+        cache_sdfs.append(sdf_path)
+        if nested_sdfs:
+            for nested_sdf in nested_sdfs:
+                _LOGGER.debug("Suite '%s' uses nested SDF: %s", sdf, nested_sdf)
+                if nested_sdf not in cache_sdfs:
+                    cache_sdfs.append(nested_sdf)
+                # End if
+            # End for
+            # Pass capgen the expanded SDF, so it uses the same nested
+            # SDFs found here:
+            os.makedirs(expanded_sdf_dir, exist_ok=True)
+            expanded_path = os.path.join(expanded_sdf_dir,
+                                         os.path.basename(sdf_path))
+            write_xml_file(suite, expanded_path, logger=_LOGGER)
+            sdfs.append(expanded_path)
+        else:
+            sdfs.append(sdf_path)
+        # End if
         # Given an SDF, find all the schemes it calls
-        _, suite = read_xml_file(sdf_path)
         sdf_schemes = _find_schemes_in_sdf(suite)
         #Add schemes to set of all scheme names:
         scheme_names.update(sdf_schemes)
@@ -615,7 +647,8 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
     do_gen_nl = False
 
     if os.path.exists(genccpp_dir):
-        do_gen_ccpp = force or build_cache.ccpp_mismatch(sdfs, scheme_files,
+        do_gen_ccpp = force or build_cache.ccpp_mismatch(cache_sdfs,
+                                                         scheme_files,
                                                          host_files,
                                                          preproc_cache_str,
                                                          kind_phys)
@@ -762,7 +795,7 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
 
     if do_gen_ccpp or do_gen_nl:
         # save build details in the build cache
-        build_cache.update_ccpp(sdfs, scheme_files, host_files, xml_files,
+        build_cache.update_ccpp(cache_sdfs, scheme_files, host_files, xml_files,
                                 scheme_nl_meta_files, nl_groups, create_nl_file,
                                 preproc_cache_str, kind_types)
         request = DatatableReport("utility_files")

@@ -652,6 +652,91 @@ class CamAutoGenTestRoutine(unittest.TestCase):
 
     #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
+    def test_nested_generate_physics_suites(self):
+
+        """
+        Check that "generate_physics_suites" expands nested suites:
+        schemes in nested SDFs are found, capgen is given the expanded
+        SDF, and nested SDFs are added to the build cache.
+        """
+
+        #Build cache that records the SDFs it is asked about:
+        class RecordingBuildCache(FakeBuildCache):
+            """Fake build cache that records the SDFs passed to it"""
+            def __init__(self):
+                super().__init__()
+                self.sdfs = None
+            def ccpp_mismatch(self, sdfs, scheme_files, host_files,
+                              preproc_defs, kind_phys):
+                self.sdfs = list(sdfs)
+                return False
+        #End class
+        test_cache = RecordingBuildCache()
+
+        #Copy test files into test SourceMods directory:
+        nested_dir = os.path.join(self.test_suite_path, "nested_suites")
+        shared_dir = os.path.join(self.test_suite_path, "shared_files")
+        for test_file in [os.path.join(nested_dir, "suite_nested_simple.xml"),
+                          os.path.join(nested_dir, "nested_physics.xml"),
+                          os.path.join(shared_dir, "temp_adjust.meta"),
+                          os.path.join(shared_dir, "temp_adjust.F90")]:
+            shutil.copy2(test_file, self.test_src_mods_dir)
+        #End for
+
+        #Run physics suite generation function:
+        gen_results = generate_physics_suites(test_cache, "UNSET", "cam",
+                                              "nested_simple",
+                                              _CAM_ROOT_DIR, self.test_bldroot,
+                                              self.test_reg_dir, [],
+                                              self.test_src_mods_dir, False, False)
+
+        #The scheme from the nested SDF should be found:
+        self.assertEqual(gen_results[5], {"temp_adjust"})
+
+        #Both the top-level and nested SDFs should be in the build cache:
+        self.assertEqual(test_cache.sdfs,
+                         [os.path.join(self.test_src_mods_dir, "suite_nested_simple.xml"),
+                          os.path.join(self.test_src_mods_dir, "nested_physics.xml")])
+
+        #The expanded SDF (for capgen) should have no nested suites left:
+        expanded_sdf = os.path.join(self.test_bldroot, "ccpp_expanded_sdfs",
+                                    "suite_nested_simple.xml")
+        self.assertTrue(os.path.isfile(expanded_sdf))
+        _, expanded = read_xml_file(expanded_sdf)
+        self.assertEqual(expanded.findall(".//nested_suite"), [])
+        self.assertEqual([s.text for s in expanded.iter("scheme")],
+                         ["temp_adjust"])
+
+    #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    def test_missing_nested_sdf_generate_physics_suites(self):
+
+        """
+        Check that "generate_physics_suites" fails with
+        the correct error if a nested SDF cannot be found.
+        """
+
+        #Copy only the top-level SDF into test SourceMods directory:
+        test_suite = os.path.join(self.test_suite_path, "nested_suites",
+                                  "suite_nested_simple.xml")
+        shutil.copy2(test_suite, self.test_src_mods_dir)
+
+        #Expect "CamAutoGenError":
+        with self.assertRaises(CamAutoGenError) as autoerr:
+            _ = generate_physics_suites(self.test_cache, "UNSET", "cam",
+                                        "nested_simple",
+                                        _CAM_ROOT_DIR, self.test_bldroot,
+                                        self.test_reg_dir, [],
+                                        self.test_src_mods_dir, False, False)
+        #End with
+
+        #Check that error message names the missing nested SDF:
+        emsg = str(autoerr.exception)
+        self.assertTrue(emsg.startswith("ERROR: Unable to expand nested suites"))
+        self.assertIn("Cannot find nested SDF 'nested_physics.xml'", emsg)
+
+    #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
     def test_missing_scheme_generate_physics_suites(self):
 
         """
