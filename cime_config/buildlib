@@ -494,6 +494,40 @@ def _output_tail(output: str, num_lines: int = 60) -> str:
     return "\n".join((output or "").splitlines()[-num_lines:])
 
 ###############################################################################
+def _apply_musica_patches(repo_path: str) -> None:
+###############################################################################
+    """
+    Applies the source patches in cime_config/musica_patches, in file name
+    order, to a fresh checkout of the pinned MUSICA version.
+
+    The patches carry fixes the pinned version needs to build here.
+    Each one states in its header when it can be dropped.
+
+    Args:
+        repo_path: path to the MUSICA checkout
+
+    Raises:
+        RuntimeError: If a patch does not apply, which is expected
+            after a pin change that already includes its fix.
+    """
+    patch_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "musica_patches")
+    if not os.path.isdir(patch_dir):
+        return
+
+    for patch_name in sorted(os.listdir(patch_dir)):
+        if not patch_name.endswith(".patch"):
+            continue
+        patch_path = os.path.join(patch_dir, patch_name)
+        try:
+            subprocess.run(["git", "-C", repo_path, "apply", patch_path],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True, check=True)
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"The MUSICA patch {patch_name} does not apply to "
+                               f"MUSICA {MUSICA_TAG}:\n{_output_tail(e.stdout)}") from e
+        _LOGGER.info("Applied MUSICA patch %s", patch_name)
+
+###############################################################################
 def _build_musica(clone_dest: str) -> str:
 ###############################################################################
     """
@@ -510,6 +544,7 @@ def _build_musica(clone_dest: str) -> str:
         musica_install_path: path to the MUSICA installation directory
     """
     _clone_and_checkout(MUSICA_REPO_URL, MUSICA_TAG, clone_dest)
+    _apply_musica_patches(os.path.join(clone_dest, "musica"))
     build = EnvBuild(case_root=clone_dest)
     arg_dict = _cmake_default_args(clone_dest)
 
