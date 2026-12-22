@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 from cam_config import ConfigCAM # CAM's configure structure
-from atm_musica_config import MUSICA_CCPP_SCHEME_NAME, MUSICA_CONFIG_DIR_NAME
+from atm_musica_config import MUSICA_CONFIG_DIR_NAME, suite_uses_musica
 from atm_musica_config import MUSICA_REPO_URL, MUSICA_TAG
 from atm_musica_config import CHEMISTRY_DATA_REPO_URL, CHEMISTRY_DATA_TAG
 
@@ -177,9 +177,9 @@ def _build_cam():
 
             _update_scotch_linking_flags(case, scotch, _LOGGER)
 
-        # If MUSICA-CCPP scheme is used in a suite, download
+        # If a MUSICA-CCPP scheme is used in a suite, download
         # the MUSICA configuration and build the MUSICA library
-        if MUSICA_CCPP_SCHEME_NAME in scheme_names:
+        if suite_uses_musica(scheme_names):
             _ = _download_musica_configuration(caseroot)
             musica_install_path = _build_musica(caseroot)
 
@@ -479,6 +479,21 @@ def _get_musica_libs(caseroot: str) -> str:
     return musica_libs
 
 ###############################################################################
+def _output_tail(output: str, num_lines: int = 60) -> str:
+###############################################################################
+    """
+    Returns the last lines of captured subprocess output, for error messages.
+
+    Args:
+        output: captured output of the subprocess (may be None)
+        num_lines: number of trailing lines to keep
+
+    Returns:
+        tail: the last num_lines lines of the output
+    """
+    return "\n".join((output or "").splitlines()[-num_lines:])
+
+###############################################################################
 def _build_musica(clone_dest: str) -> str:
 ###############################################################################
     """
@@ -510,22 +525,33 @@ def _build_musica(clone_dest: str) -> str:
         else:
             cmake_build_type = "Release"
 
+    # Do not request optimization reports for the MUSICA Fortran sources.
+    # A Release build adds -O3 to the case flags, and ifx 2025.3 fails with an
+    # internal compiler error on TUV-x when given -O3 together with -qopt-report.
+    fortran_flags = " ".join(flag for flag in arg_dict['FFLAGS'].split()
+                             if not flag.startswith("-qopt-report"))
+
     command = [
         "cmake",
         f"-D CMAKE_INSTALL_PREFIX={install_dir}",
         f"-D CMAKE_BUILD_TYPE={cmake_build_type}",
-        f"-D CMAKE_Fortran_FLAGS={arg_dict['FFLAGS']}",
+        f"-D CMAKE_Fortran_FLAGS={fortran_flags}",
         "-D MUSICA_ENABLE_TESTS=OFF",
         "-D MUSICA_BUILD_FORTRAN_INTERFACE=ON",
+        # The MUSICA-CCPP schemes use MICM and TUV-x only.
+        "-D MUSICA_ENABLE_CARMA=OFF",
+        "-D MUSICA_ENABLE_MIAM=OFF",
+        "-D MUSICA_ENABLE_MIEM=OFF",
         "-D MUSICA_SET_MICM_DEFAULT_VECTOR_SIZE=128",
         ".."
     ]
     try:
         subprocess.run(command, cwd=bld_path, stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE, text=True, check=False)
+                       stderr=subprocess.STDOUT, text=True, check=True)
     except subprocess.CalledProcessError as e:
-        raise subprocess.CalledProcessError(e.returncode, e.cmd,
-            "The subprocess for cmake to configure the MUSICA CMake project failed.") from e
+        # Stop here: continuing would only fail later on missing MUSICA module files.
+        raise RuntimeError("The subprocess for cmake to configure the MUSICA CMake project "
+                           f"failed with return code {e.returncode}:\n{_output_tail(e.stdout)}") from e
     except FileNotFoundError as e:
         raise FileNotFoundError("The 'cmake' command was not found.") from e
     except OSError as e:
@@ -534,10 +560,13 @@ def _build_musica(clone_dest: str) -> str:
     command = ["cmake", "--build", ".", "--target", "install"]
     try:
         subprocess.run(command, cwd=bld_path, stdout=subprocess.PIPE,
-                       text=True, check=False)
+                       text=True, check=True)
     except subprocess.CalledProcessError as e:
-        raise subprocess.CalledProcessError(e.returncode, e.cmd,
-            "The subprocess for cmake to build the MUSICA library failed.") from e
+        # Stop here: continuing would only fail later on missing MUSICA module files.
+        # The compiler diagnostics are on stderr, which is not captured.
+        raise RuntimeError("The subprocess for cmake to build the MUSICA library "
+                           f"failed with return code {e.returncode}; "
+                           "see the compiler messages above.") from e
     except FileNotFoundError as e:
         raise FileNotFoundError("The 'cmake' command was not found.") from e
     except OSError as e:
