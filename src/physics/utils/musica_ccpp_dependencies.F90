@@ -8,11 +8,6 @@ module musica_ccpp_dependencies
 ! The values are realistic but are not based on the actual model state.
 ! It should be removed once those species are initialized from data.
 !
-! The photolysis inputs it used to prescribe now come from the model:
-! the wavelength grid and extraterrestrial flux from the
-! photolysis_extraterrestrial_flux scheme, and surface albedo and
-! temperature from the coupler.
-!
 ! IMPORTANT: This module must be completely removed before doing any actual
 !            science with MUSICA chemistry in CAM-SIMA.
 !
