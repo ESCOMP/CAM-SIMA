@@ -409,6 +409,12 @@
       <initial_value>.false.</initial_value>
       <initial_value dyn="SE,MPAS">.true.</initial_value>
     </variable>
+    <variable local_name="scheme_name"
+              standard_name="scheme_name"
+              units="none" type="character" kind="len=64">
+      <long_name>name of the most recently called physics scheme, used for energy and tendency checking</long_name>
+      <initial_value>unset_str</initial_value>
+    </variable>
     <!-- Timestep properties -->
     <variable local_name="is_first_timestep"
               standard_name="is_first_timestep"
