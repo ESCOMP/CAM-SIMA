@@ -525,11 +525,17 @@ def _build_musica(clone_dest: str) -> str:
         else:
             cmake_build_type = "Release"
 
+    # Do not request optimization reports for the MUSICA Fortran sources.
+    # A Release build adds -O3 to the case flags, and ifx 2025.3 fails with an
+    # internal compiler error on TUV-x when given -O3 together with -qopt-report.
+    fortran_flags = " ".join(flag for flag in arg_dict['FFLAGS'].split()
+                             if not flag.startswith("-qopt-report"))
+
     command = [
         "cmake",
         f"-D CMAKE_INSTALL_PREFIX={install_dir}",
         f"-D CMAKE_BUILD_TYPE={cmake_build_type}",
-        f"-D CMAKE_Fortran_FLAGS={arg_dict['FFLAGS']}",
+        f"-D CMAKE_Fortran_FLAGS={fortran_flags}",
         "-D MUSICA_ENABLE_TESTS=OFF",
         "-D MUSICA_BUILD_FORTRAN_INTERFACE=ON",
         "-D MUSICA_SET_MICM_DEFAULT_VECTOR_SIZE=128",
