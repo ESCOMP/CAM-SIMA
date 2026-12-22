@@ -129,8 +129,7 @@ contains
         write (iulog,*) trim(subname)//': Reading soil erodibility factor from ', trim(soil_erod_file_loc)
       endif
 
-      ! Get input data resolution (CAM soil_erod_init; the replicated global
-      ! read of the lat-lon dataset, then per-column interpolation).
+      ! Get input data resolution.
       ierr = pio_inq_dimid( ncid, 'lon', did )
       ierr = pio_inq_dimlen( ncid, did, nlon )
 

@@ -399,8 +399,7 @@
     <category>aerosol</category>
     <group>dust_input_nl</group>
     <desc>
-      Full pathname of the boundary dataset for soil erodibility factors
-      used by dust emissions, interpolated to the model grid.
+      Full pathname of boundary dataset for soil erodibility factors.
     </desc>
     <values>
       <value>UNSET_PATH</value>

@@ -90,13 +90,8 @@
     <category>dry_deposition</category>
     <group>drydep_inparm</group>
     <desc>
-      Gas species subject to dry deposition, parsed by shr_drydep_mod in
-      CLM (which computes land deposition velocities for each listed
-      species), the atmosphere import (which sizes the received Sl_ddvel
-      velocities), and the gas_drydep scheme (which merges them with its
-      ocean/sea-ice Wesely velocities and applies the surface flux).
-      An empty list disables gas dry deposition.
-      Default: '' (gas dry deposition off)
+      List of gas species that undergo dry deposition.
+      Default: ''
     </desc>
     <values>
       <value>''</value>
@@ -108,17 +103,11 @@
     <category>dry_deposition</category>
     <group>drydep_inparm</group>
     <desc>
-      Dataset of gas dry deposition parameters (Henry's law constants,
-      molecular weights, reactivity factors), read by CLM for the land
-      deposition velocities. The atmosphere reads its own copy via
-      gas_deposition_dep_data_file (chem_dep_data); point both at the
-      same file.
-      The default must stay empty (or 'NONE'), never a placeholder:
-      shr_drydep_readnl calls shr_drydep_init unconditionally, even when
-      drydep_list is empty, and shr_drydep_init opens any other value
-      with netCDF, aborting the run.
-      Default: '' (gas dry deposition off)
+      Full pathname of file containing gas phase deposition data including effective
+      Henry's law coefficients.
+      Default: ''
     </desc>
+    <!-- Must remain '' or 'NONE'; shr_drydep_init opens any other value. -->
     <values>
       <value>''</value>
     </values>
@@ -129,13 +118,8 @@
     <category>VOC_emissions</category>
     <group>megan_emis_nl</group>
     <desc>
-      MEGAN biogenic VOC emission specifiers, parsed by shr_megan_mod in both
-      CLM (which computes the emissions) and the atmosphere import (which
-      sizes the received Fall_voc fluxes). Each specifier maps an emitted
-      constituent to a weighted sum of MEGAN compound classes, e.g.
-      'SOAE = 0.5954*isoprene + 5.1004*(carene_3 + ...)'.
-      An empty specifier disables MEGAN coupling.
-      Default: '' (MEGAN off)
+      MEGAN biogenic VOC emission specifier (e.g., 'ISOP = isoprene').
+      Default: ''
     </desc>
     <values>
       <value>''</value>
@@ -147,10 +131,8 @@
     <category>VOC_emissions</category>
     <group>megan_emis_nl</group>
     <desc>
-      Dataset of MEGAN emission factors per compound class and plant
-      functional type, read by CLM. Unused when megan_specifier is empty;
-      the empty default matches shr_megan_mod's own initialization.
-      Default: '' (no factors file)
+      File containing MEGAN emissions factors.
+      Default: ''
     </desc>
     <values>
       <value>''</value>
@@ -162,8 +144,7 @@
     <category>VOC_emissions</category>
     <group>megan_emis_nl</group>
     <desc>
-      If TRUE, CLM uses mapped MEGAN emission factors instead of the
-      plant-functional-type factors from megan_factors_file.
+      If TRUE, use mapped MEGAN emissions factors for isoprene.
       Default: .false.
     </desc>
     <values>
