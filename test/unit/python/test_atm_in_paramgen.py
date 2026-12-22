@@ -1192,8 +1192,17 @@ class AtmInParamGenTestRoutine(unittest.TestCase):
         with open(drv_output, "r", encoding="utf-8") as drv_fil:
             self.assertEqual(
                 drv_fil.read(),
+                "&drydep_inparm\n"
+                "    dep_data_file = ''\n"
+                "    drydep_list = ''\n"
+                "/\n\n"
                 "&lightning_coupling_nl\n"
                 "    atm_provides_lightning = .false.\n"
+                "/\n\n"
+                "&megan_emis_nl\n"
+                "    megan_factors_file = ''\n"
+                "    megan_mapped_emisfctrs = .false.\n"
+                "    megan_specifier = ''\n"
                 "/\n\n",
             )
 
