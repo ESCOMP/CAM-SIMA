@@ -34,23 +34,33 @@ import unittest
 _CURRDIR = os.path.abspath(os.path.dirname(__file__))
 _CAM_ROOT_DIR = os.path.join(_CURRDIR, os.pardir, os.pardir, os.pardir)
 _CAM_CONF_DIR = os.path.abspath(os.path.join(_CAM_ROOT_DIR, "cime_config"))
-_CCPP_DIR = os.path.join(_CAM_ROOT_DIR, "ccpp_framework", "scripts")
+# capgen compatibility layer (flat-module shims + adapter):
+_COMPAT_DIR = os.path.join(_CAM_CONF_DIR, "capgen_compat")
+# capgen itself (the canonical CCPP code generator):
+_CCPP_DIR = os.path.join(_CAM_ROOT_DIR, "ccpp_framework", "capgen")
 
 #Check for all necessary directories:
 if not os.path.exists(_CAM_CONF_DIR):
     _EMSG = f"ERROR: Cannot find required '{_CAM_CONF_DIR}' directory"
     raise ImportError(_EMSG)
 #End if
+if not os.path.exists(_COMPAT_DIR):
+    _EMSG = f"ERROR: Cannot find capgen_compat directory '{_COMPAT_DIR}'"
+    raise ImportError(_EMSG)
+#End if
 if not os.path.exists(_CCPP_DIR):
-    _EMSG = f"ERROR: Cannot find CCPP-framework routines in '{_CCPP_DIR}'"
+    _EMSG = f"ERROR: Cannot find CCPP framework directory '{_CCPP_DIR}'"
     raise ImportError(_EMSG)
 #End if
 
+# Add capgen compat layer FIRST so the flat-module shims win.
+sys.path.insert(0, _COMPAT_DIR)
+
+#Add capgen itself so the compat shims' internal imports resolve:
+sys.path.append(_CCPP_DIR)
+
 #Add "cime_config" directory to python path:
 sys.path.append(_CAM_CONF_DIR)
-
-#Add "ccpp_framework" directory to python path:
-sys.path.append(_CCPP_DIR)
 
 #Import CAM autogen functions:
 # pylint: disable=wrong-import-position
@@ -639,6 +649,91 @@ class CamAutoGenTestRoutine(unittest.TestCase):
 
         #Check that error message matches what's expected:
         self.assertEqual(emsg, str(autoerr.exception))
+
+    #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    def test_nested_generate_physics_suites(self):
+
+        """
+        Check that "generate_physics_suites" expands nested suites:
+        schemes in nested SDFs are found, capgen is given the expanded
+        SDF, and nested SDFs are added to the build cache.
+        """
+
+        #Build cache that records the SDFs it is asked about:
+        class RecordingBuildCache(FakeBuildCache):
+            """Fake build cache that records the SDFs passed to it"""
+            def __init__(self):
+                super().__init__()
+                self.sdfs = None
+            def ccpp_mismatch(self, sdfs, scheme_files, host_files,
+                              preproc_defs, kind_phys):
+                self.sdfs = list(sdfs)
+                return False
+        #End class
+        test_cache = RecordingBuildCache()
+
+        #Copy test files into test SourceMods directory:
+        nested_dir = os.path.join(self.test_suite_path, "nested_suites")
+        shared_dir = os.path.join(self.test_suite_path, "shared_files")
+        for test_file in [os.path.join(nested_dir, "suite_nested_simple.xml"),
+                          os.path.join(nested_dir, "nested_physics.xml"),
+                          os.path.join(shared_dir, "temp_adjust.meta"),
+                          os.path.join(shared_dir, "temp_adjust.F90")]:
+            shutil.copy2(test_file, self.test_src_mods_dir)
+        #End for
+
+        #Run physics suite generation function:
+        gen_results = generate_physics_suites(test_cache, "UNSET", "cam",
+                                              "nested_simple",
+                                              _CAM_ROOT_DIR, self.test_bldroot,
+                                              self.test_reg_dir, [],
+                                              self.test_src_mods_dir, False, False)
+
+        #The scheme from the nested SDF should be found:
+        self.assertEqual(gen_results[5], {"temp_adjust"})
+
+        #Both the top-level and nested SDFs should be in the build cache:
+        self.assertEqual(test_cache.sdfs,
+                         [os.path.join(self.test_src_mods_dir, "suite_nested_simple.xml"),
+                          os.path.join(self.test_src_mods_dir, "nested_physics.xml")])
+
+        #The expanded SDF (for capgen) should have no nested suites left:
+        expanded_sdf = os.path.join(self.test_bldroot, "ccpp_expanded_sdfs",
+                                    "suite_nested_simple.xml")
+        self.assertTrue(os.path.isfile(expanded_sdf))
+        _, expanded = read_xml_file(expanded_sdf)
+        self.assertEqual(expanded.findall(".//nested_suite"), [])
+        self.assertEqual([s.text for s in expanded.iter("scheme")],
+                         ["temp_adjust"])
+
+    #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    def test_missing_nested_sdf_generate_physics_suites(self):
+
+        """
+        Check that "generate_physics_suites" fails with
+        the correct error if a nested SDF cannot be found.
+        """
+
+        #Copy only the top-level SDF into test SourceMods directory:
+        test_suite = os.path.join(self.test_suite_path, "nested_suites",
+                                  "suite_nested_simple.xml")
+        shutil.copy2(test_suite, self.test_src_mods_dir)
+
+        #Expect "CamAutoGenError":
+        with self.assertRaises(CamAutoGenError) as autoerr:
+            _ = generate_physics_suites(self.test_cache, "UNSET", "cam",
+                                        "nested_simple",
+                                        _CAM_ROOT_DIR, self.test_bldroot,
+                                        self.test_reg_dir, [],
+                                        self.test_src_mods_dir, False, False)
+        #End with
+
+        #Check that error message names the missing nested SDF:
+        emsg = str(autoerr.exception)
+        self.assertTrue(emsg.startswith("ERROR: Unable to expand nested suites"))
+        self.assertIn("Cannot find nested SDF 'nested_physics.xml'", emsg)
 
     #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

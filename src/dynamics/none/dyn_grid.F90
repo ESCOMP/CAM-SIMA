@@ -649,7 +649,7 @@ contains
       if (units(1:6) /= 'degree') then
          call endrun("find_units: Unsupported coordinate units, "//trim(units))
       end if
-      if ( (trim(units) == 'degrees_north')    .or.                           &
+      if ((trim(units) == 'degrees_north')     .or.                           &
            (trim(units) == 'degree_north')     .or.                           &
            (trim(units) == 'degree_N')         .or.                           &
            (trim(units) == 'degrees_N')        .or.                           &
@@ -727,7 +727,7 @@ contains
       use pio,                  only: pio_inq_att, pio_global, PIO_NOERR
       use cam_thermo_formula,   only: energy_formula_physics, energy_formula_dycore
       use cam_thermo_formula,   only: ENERGY_FORMULA_DYCORE_SE, ENERGY_FORMULA_DYCORE_FV, ENERGY_FORMULA_DYCORE_MPAS
-      use physics_types,        only: dycore_energy_consistency_adjust
+      use physics_types,        only: do_dycore_energy_consistency_adjust
       use phys_vars_init_check, only: mark_as_initialized
 
       ! Find which dynamical core is used in <file> and set the energy formulation
@@ -750,7 +750,7 @@ contains
       ! Is FV dycore? (has lat lon dimension)
       if(grid_is_latlon) then
          energy_formula_dycore = ENERGY_FORMULA_DYCORE_FV
-         dycore_energy_consistency_adjust = .false.
+         do_dycore_energy_consistency_adjust = .false.
          if(masterproc) then
             write(iulog, *) subname, ': Null dycore will use FV dycore energy formula'
          end if
@@ -761,7 +761,7 @@ contains
             ! Has ne property - is SE dycore.
             ! if has fv_nphys then is physics grid (ne..pg..), but the energy formulation is the same.
             energy_formula_dycore = ENERGY_FORMULA_DYCORE_SE
-            dycore_energy_consistency_adjust = .true.
+            do_dycore_energy_consistency_adjust = .true.
             if(masterproc) then
                write(iulog, *) subname, ': Null dycore will use SE dycore energy formula'
             end if
@@ -769,7 +769,7 @@ contains
             ! Is unstructured and is MPAS dycore
             ! there are no global attributes to identify MPAS dycore, so this has to do for now.
             energy_formula_dycore = ENERGY_FORMULA_DYCORE_MPAS
-            dycore_energy_consistency_adjust = .true.
+            do_dycore_energy_consistency_adjust = .true.
             if(masterproc) then
                write(iulog, *) subname, ': Null dycore will use MPAS dycore energy formula'
             end if

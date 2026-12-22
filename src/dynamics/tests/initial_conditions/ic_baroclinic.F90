@@ -79,7 +79,7 @@ contains
     use dyn_tests_utils,           only: vc_moist_pressure, vc_dry_pressure, vc_height
     use runtime_obj,               only: wv_stdname
     use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
-    use cam_ccpp_cap,              only: cam_model_const_properties
+    use cam_ccpp_cap,              only: ccpp_model_const_properties
     use ccpp_kinds,                only: kind_phys
     use cam_constituents,          only: const_get_index, const_qmin
     use inic_analytic_utils,       only: analytic_ic_is_moist
@@ -376,7 +376,7 @@ contains
     if (lq) then
 
       !Get constituent properties object:
-      const_props => cam_model_const_properties()
+      const_props => ccpp_model_const_properties()
 
       do m = 1, size(m_cnst)
 
@@ -481,7 +481,7 @@ contains
     z = z2
   end function iterate_z_given_pressure
 
-  function moist_pressure_given_z(z,lat) result(pmoist)
+  pure function moist_pressure_given_z(z,lat) result(pmoist)
 
     real(r8), INTENT(IN) :: z,lat
     real(r8)             :: aref
@@ -530,7 +530,7 @@ contains
     pmoist = psurf_moist * exp(- gravit / Rair * (inttau1 - inttau2 * inttermT))
   end function moist_pressure_given_z
 
-  function Tv_given_z(z,lat) result(Tv)
+  pure function Tv_given_z(z,lat) result(Tv)
 
     real(r8), INTENT(IN) :: z, lat
     real(r8)             :: aref,T0, constA, constB, constC, constH, scaledZ
@@ -645,7 +645,7 @@ contains
   !-----------------------------------------------------------------------
   !    Exponential perturbation function
   !-----------------------------------------------------------------------
-  function evaluate_exponential(z,lat,lon) result(upert)
+  pure function evaluate_exponential(z,lat,lon) result(upert)
 
     real(r8), intent(in)  :: z ! altitude (meters)
     real(r8), intent(in)  :: lat
@@ -677,7 +677,7 @@ contains
   !-----------------------------------------------------------------------
   !    Stream function perturbation function
   !-----------------------------------------------------------------------
-  function evaluate_streamfunction(lon_local,lat_local,z) result(psi)
+  pure function evaluate_streamfunction(lon_local,lat_local,z) result(psi)
 
     real(r8), INTENT(IN)  :: lon_local
     real(r8), INTENT(IN)  :: lat_local
@@ -709,7 +709,7 @@ contains
 
   end function evaluate_streamfunction
 
-  function qv_given_moist_pressure(pwet,lat) result(qv)
+  pure function qv_given_moist_pressure(pwet,lat) result(qv)
     use inic_analytic_utils, only: analytic_ic_is_moist
 
     real(r8), INTENT(IN)  :: pwet, lat
@@ -729,7 +729,7 @@ contains
     end if
   end function qv_given_moist_pressure
 
-  function weight_of_water_vapor_given_z(z,lat, ztop) result(weight)
+  pure function weight_of_water_vapor_given_z(z,lat, ztop) result(weight)
     use inic_analytic_utils, only: analytic_ic_is_moist
 
     real(r8), intent(in) :: z,lat, ztop
@@ -760,7 +760,7 @@ contains
   end function weight_of_water_vapor_given_z
 
 
-  function weight_of_dry_air_given_z(z,ptop,lat,ztop) result(weight)
+  pure function weight_of_dry_air_given_z(z,ptop,lat,ztop) result(weight)
 
     real (r8), INTENT(IN) :: z,ptop, lat, ztop
     real (r8)             :: xm,xr,integral

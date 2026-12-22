@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<suite name="nested_simple_suite" version="2.0">
+  <group name="physics">
+    <nested_suite name="nested_physics" group="physics" file="nested_physics.xml"/>
+  </group>
+</suite>

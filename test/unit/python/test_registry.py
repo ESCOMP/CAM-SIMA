@@ -21,22 +21,39 @@ import logging
 import shutil
 import xml.etree.ElementTree as ET
 
-__TEST_DIR = os.path.dirname(os.path.abspath(__file__))
-_CAM_ROOT = os.path.abspath(os.path.join(__TEST_DIR, os.pardir, os.pardir, os.pardir))
-__REGISTRY_DIR = os.path.join(_CAM_ROOT, "src", "data")
-_SAMPLE_FILES_DIR = os.path.join(__TEST_DIR, "sample_files")
-_TMP_DIR = os.path.join(__TEST_DIR, "tmp")
+_TEST_DIR = os.path.dirname(os.path.abspath(__file__))
+_CAM_ROOT = os.path.abspath(os.path.join(_TEST_DIR, os.pardir, os.pardir, os.pardir))
+# capgen compatibility layer (flat-module shims + adapter):
+_COMPAT_DIR = os.path.join(_CAM_ROOT, "cime_config", "capgen_compat")
+# capgen itself (the canonical CCPP code generator):
+_CCPP_DIR = os.path.join(_CAM_ROOT, "ccpp_framework", "capgen")
+_REGISTRY_DIR = os.path.join(_CAM_ROOT, "src", "data")
+_SAMPLE_FILES_DIR = os.path.join(_TEST_DIR, "sample_files")
+_TMP_DIR = os.path.join(_TEST_DIR, "tmp")
 _SRC_MOD_DIR = os.path.join(_TMP_DIR, "SourceMods")
 
-__FILE_OPEN = (lambda x: open(x, 'r', encoding='utf-8'))
+_FILE_OPEN = (lambda x: open(x, 'r', encoding='utf-8'))
 
-if not os.path.exists(__REGISTRY_DIR):
-    raise ImportError("Cannot find registry directory")
+if not os.path.exists(_COMPAT_DIR):
+    raise ImportError(
+        f"Cannot find capgen_compat directory: {_COMPAT_DIR}")
+if not os.path.exists(_CCPP_DIR):
+    raise ImportError(
+        f"Cannot find CCPP framework directory: {_CCPP_DIR}")
+if not os.path.exists(_REGISTRY_DIR):
+    raise ImportError(
+        f"Cannot find registry directory: {_REGISTRY_DIR}")
 
 if not os.path.exists(_SAMPLE_FILES_DIR):
-    raise ImportError("Cannot find sample files directory")
+    raise ImportError(
+        f"Cannot find sample files directory: {_SAMPLE_FILES_DIR}")
 
-sys.path.append(__REGISTRY_DIR)
+# Add capgen compat layer FIRST so the flat-module shims win over
+# any same-name modules that might live elsewhere on the path.
+sys.path.insert(0, _COMPAT_DIR)
+# Add capgen itself so the compat shims' internal imports resolve.
+sys.path.append(_CCPP_DIR)
+sys.path.append(_REGISTRY_DIR)
 
 # pylint: disable=wrong-import-position
 from generate_registry_data import gen_registry
@@ -60,7 +77,7 @@ def read_xml_file(filename):
 ###############################################################################
     """Read XML file, <filename>, and return the XML tree and root
     As this is a test script, errors will throw exceptions."""
-    with __FILE_OPEN(filename) as file_:
+    with _FILE_OPEN(filename) as file_:
         tree = ET.parse(file_)
         root = tree.getroot()
     # End with
@@ -1298,10 +1315,13 @@ class RegistryTest(unittest.TestCase):
         # Run test
         with self.assertRaises(ValueError) as verr:
             metadata_file_to_files(infilename, TypeRegistry(), 'eul', run_env)
-        # Check exception message
-        emsg = "module, 'physics_types_simple', table already contains "
-        emsg += f"'physics_types_simple', at {infilename}:36"
-        self.assertEqual(emsg, str(verr.exception).split('\n', maxsplit=1)[0])
+        # Check exception message.  capgen reports the line of the
+        # offending second arg-table header.
+        emsg = ("Table type 'host' allows only one section per table; "
+                "found a second section 'physics_types_simple' in table "
+                f"'physics_types_simple', at {infilename}:26")
+        first_line = str(verr.exception).split('\n', maxsplit=1)[0]
+        self.assertEqual(emsg, first_line)
 
     def test_bad_metadata_file_no_table(self):
         """Test response to bad metadata file with no table.

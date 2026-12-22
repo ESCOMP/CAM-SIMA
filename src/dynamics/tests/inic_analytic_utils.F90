@@ -30,12 +30,12 @@ module inic_analytic_utils
 CONTAINS
 !==============================================================================
 
-  logical function analytic_ic_active()
-    analytic_ic_active = (trim(analytic_ic_type) /= 'none')
+  pure logical function analytic_ic_active() result(is_active)
+    is_active = (trim(analytic_ic_type) /= 'none')
   end function analytic_ic_active
 
-  logical function analytic_ic_is_moist()
-    analytic_ic_is_moist = moist
+  pure logical function analytic_ic_is_moist() result(is_moist)
+    is_moist = moist
   end function analytic_ic_is_moist
 
   subroutine analytic_ic_readnl(nlfile)
@@ -44,6 +44,7 @@ CONTAINS
     use shr_nl_mod,     only: find_group_name => shr_nl_find_group_name
     use spmd_utils,     only: masterproc, masterprocid, mpicom
     use shr_string_mod, only: shr_string_toLower
+    use shr_kind_mod,   only: cl => shr_kind_cl
 
     ! Dummy argument
     character(len=*), intent(in)   :: nlfile  ! filepath of namelist input file
@@ -53,6 +54,7 @@ CONTAINS
     integer                        :: unitn, ierr
     logical                        :: nl_not_found
     character(len=128)             :: msg
+    character(len=cl)              :: io_errmsg
     character(len=*), parameter    :: subname = 'ANALYTIC_IC_READNL'
 
 #ifdef ANALYTIC_IC
@@ -60,16 +62,16 @@ CONTAINS
     namelist /analytic_ic_nl/ analytic_ic_type
 
     if (masterproc) then
-      open(newunit=unitn, file=trim(nlfile), status='old')
+      open(newunit=unitn, file=trim(nlfile), status='old', action='read')
       call find_group_name(unitn, 'analytic_ic_nl', status=ierr)
       if (ierr == 0) then
         nl_not_found = .false.
         write(iulog, *) 'Read in analytic_ic_nl namelist from: ',trim(nlfile)
-        read(unitn, analytic_ic_nl, iostat=ierr)
+        read(unitn, analytic_ic_nl, iostat=ierr, iomsg=io_errmsg)
         if (ierr /= 0) then
           write(msg, '(a,i0)')                                             &
                ': ERROR reading namelist, analytic_ic_nl, iostat = ', ierr
-          call endrun(subname//trim(msg))
+          call endrun(subname//trim(msg)//': '//trim(io_errmsg))
         end if
       else
         nl_not_found = .true.
