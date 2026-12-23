@@ -10,7 +10,7 @@ module temp_adjust
 
   public :: temp_adjust_init
   public :: temp_adjust_run
-  public :: temp_adjust_finalize
+  public :: temp_adjust_final
 
 contains
 
@@ -62,10 +62,10 @@ contains
 
   end subroutine temp_adjust_init
 
-!> \section arg_table_temp_adjust_finalize  Argument Table
-!! \htmlinclude arg_table_temp_adjust_finalize.html
+!> \section arg_table_temp_adjust_final  Argument Table
+!! \htmlinclude arg_table_temp_adjust_final.html
 !!
-  subroutine temp_adjust_finalize (errmsg, errflg)
+  subroutine temp_adjust_final (errmsg, errflg)
 
     character(len=512),      intent(out)   :: errmsg
     integer,                 intent(out)   :: errflg
@@ -75,6 +75,6 @@ contains
     errmsg = ''
     errflg = 0
 
-  end subroutine temp_adjust_finalize
+  end subroutine temp_adjust_final
 
 end module temp_adjust

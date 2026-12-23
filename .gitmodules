@@ -1,7 +1,7 @@
 [submodule "ccpp-framework"]
         path          = ccpp_framework
-        url           = https://github.com/NCAR/ccpp-framework
-        fxtag         = sima_2026-09-01
+	url           = https://github.com/NCAR/ccpp-framework
+        fxtag         = 805e114360ab8f1f3fdf583aa9b06d8b0b366404
         fxrequired    = AlwaysRequired
         fxDONOTUSEurl = https://github.com/NCAR/ccpp-framework
 [submodule "history"]
@@ -25,8 +25,8 @@
         fxDONOTUSEurl = https://gitlab.inria.fr/scotch/scotch.git
 [submodule "ncar-physics"]
         path          = src/physics/ncar_ccpp
-        url           = https://github.com/ESCOMP/atmospheric_physics
-        fxtag         = atmos_phys0_35_002
+	url           = https://github.com/nusbaume/atmospheric_physics
+	fxtag         = f4fadac7bfc919171915db5f62ef7ce66b735475
         fxrequired    = AlwaysRequired
         fxDONOTUSEurl = https://github.com/ESCOMP/atmospheric_physics
 [submodule "rrtmgp-data"]

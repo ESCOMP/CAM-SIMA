@@ -19,21 +19,37 @@ import os
 import sys
 import unittest
 
-__TEST_DIR = os.path.dirname(os.path.abspath(__file__))
-_CAM_ROOT = os.path.abspath(os.path.join(__TEST_DIR, os.pardir, os.pardir, os.pardir))
-__CIME_CONFIG_DIR = os.path.join(_CAM_ROOT, "cime_config")
-_SAMPLE_FILES_DIR = os.path.join(__TEST_DIR,
+_TEST_DIR = os.path.dirname(os.path.abspath(__file__))
+_CAM_ROOT = os.path.abspath(os.path.join(_TEST_DIR, os.pardir, os.pardir, os.pardir))
+_CIME_CONFIG_DIR = os.path.join(_CAM_ROOT, "cime_config")
+# capgen compatibility layer (flat-module shims + adapter):
+_COMPAT_DIR = os.path.join(_CIME_CONFIG_DIR, "capgen_compat")
+# capgen itself (the canonical CCPP code generator):
+_CCPP_DIR = os.path.join(_CAM_ROOT, "ccpp_framework", "capgen")
+_SAMPLE_FILES_DIR = os.path.join(_TEST_DIR,
                                  "sample_files", "hist_config_files")
-_TMP_DIR = os.path.join(__TEST_DIR, "tmp")
+_TMP_DIR = os.path.join(_TEST_DIR, "tmp")
 _LOGGER = logging.getLogger(__name__)
 
-if not os.path.exists(__CIME_CONFIG_DIR):
-    raise ImportError(f"Cannot find '{__CIME_CONFIG_DIR}'")
+if not os.path.exists(_CIME_CONFIG_DIR):
+    raise ImportError(f"Cannot find '{_CIME_CONFIG_DIR}'")
+
+if not os.path.exists(_COMPAT_DIR):
+    raise ImportError(
+        f"Cannot find capgen_compat directory '{_COMPAT_DIR}'")
+
+if not os.path.exists(_CCPP_DIR):
+    raise ImportError(
+        f"Cannot find CCPP framework directory '{_CCPP_DIR}'")
 
 if not os.path.exists(_SAMPLE_FILES_DIR):
     raise ImportError(f"Cannot find '{_SAMPLE_FILES_DIR}'")
 
-sys.path.append(__CIME_CONFIG_DIR)
+# Add capgen compat layer FIRST so the flat-module shims win.
+sys.path.insert(0, _COMPAT_DIR)
+# Add capgen itself so the compat shims' internal imports resolve.
+sys.path.append(_CCPP_DIR)
+sys.path.append(_CIME_CONFIG_DIR)
 
 # pylint: disable=wrong-import-position
 from hist_config import HistoryConfig

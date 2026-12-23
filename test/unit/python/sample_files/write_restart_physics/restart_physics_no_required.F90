@@ -35,7 +35,7 @@ contains
    subroutine init_restart_physics(file, errmsg, errflg)
       use pio,                       only: file_desc_t, pio_double
       use cam_pio_utils,             only: cam_pio_def_dim, cam_pio_def_var
-      use cam_ccpp_cap,              only: cam_model_const_properties, cam_constituents_array
+      use cam_ccpp_cap,              only: ccpp_model_const_properties, ccpp_constituents_array
       use physics_grid,              only: num_global_phys_cols
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
       use cam_constituents,          only: num_constituents, num_advected
@@ -65,7 +65,7 @@ contains
       end if
       call cam_pio_def_dim(file, 'ncol', num_global_phys_cols, dimids(1), existOK=.true.)
       call cam_pio_def_dim(file, 'lev', pver, dimids(2), existOK=.true.)
-      const_props => cam_model_const_properties()
+      const_props => ccpp_model_const_properties()
 
 
       ! Handling for non-advected constituent vars (advected constituents handled by dynamics restart)
@@ -94,7 +94,7 @@ contains
 
    subroutine write_restart_physics(file, grid_id, errmsg, errflg)
       use pio,                       only: file_desc_t
-      use cam_ccpp_cap,              only: cam_model_const_properties, cam_constituents_array
+      use cam_ccpp_cap,              only: ccpp_model_const_properties, ccpp_constituents_array
       use ccpp_kinds,                only: kind_phys
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
       use physics_grid,              only: num_global_phys_cols
@@ -125,7 +125,7 @@ contains
       dims(1) = columns_on_task
       dims(2) = pver
       ! Write required restart variables to the restart file
-      const_props => cam_model_const_properties()
+      const_props => ccpp_model_const_properties()
 
 
       ! Handling for non-advected constituent vars (advected constituents handled by dynamics restart)
@@ -136,7 +136,7 @@ contains
       field_shape(1) = num_global_phys_cols
       field_shape(2) = pver
       nonadvected_idx = 1
-      field_data_ptr => cam_constituents_array()
+      field_data_ptr => ccpp_constituents_array()
       do constituent_idx = 1, num_constituents
          call const_props(constituent_idx)%is_advected(advected)
          if (.not. advected) then
@@ -149,7 +149,7 @@ contains
 
    subroutine read_restart_physics(file)
       use pio,                       only: file_desc_t
-      use cam_ccpp_cap,              only: cam_model_const_properties, cam_constituents_array
+      use cam_ccpp_cap,              only: ccpp_model_const_properties, ccpp_constituents_array
       use ccpp_kinds,                only: kind_phys
       use physics_data,              only: read_field
       use ccpp_constituent_prop_mod, only: ccpp_constituent_prop_ptr_t
@@ -166,10 +166,10 @@ contains
       ! Set timestep to 0; only one frame on the restart file
       timestep = 0
 
-      const_props => cam_model_const_properties()
+      const_props => ccpp_model_const_properties()
 
       ! Handling for non-advected constituent vars (advected constituents handled by dynamics restart)
-      field_data_ptr => cam_constituents_array()
+      field_data_ptr => ccpp_constituents_array()
       do constituent_idx = 1, size(const_props)
          call const_props(constituent_idx)%is_advected(advected)
          if (.not. advected) then
