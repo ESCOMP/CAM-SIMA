@@ -271,13 +271,17 @@ subroutine set_time_float_from_date( time, year, month, day, sec )
 
   !
   ! Feb 29 is legitimately passed in by the time-interpolation routines in
-  ! tracer_data.F90 when a data file carries a leap day. On a no-leap calendar
-  ! substitute Feb 28 up front rather than probing ESMF_TimeSet: a failed probe
-  ! is logged as an ESMF error, which opens the PET log files for the whole run.
+  ! tracer_data.F90 when a data file carries a leap day, or when a model leap day
+  ! is mapped into a non-leap data year (cyclical data).
+  ! When the calendar or the year has no leap day, substitute Feb 28 up front
+  ! rather than probing ESMF_TimeSet: a failed probe is logged as an ESMF error,
+  ! which opens the PET log files for the whole run.
   !
   useday = day
-  if ( ( month == 2 ) .and. ( day == 29 ) .and. timemgr_is_caltype(shr_cal_noleap) ) then
-     useday = 28
+  if ( ( month == 2 ) .and. ( day == 29 ) ) then
+     if ( timemgr_is_caltype(shr_cal_noleap) .or. ( .not. is_leapyear(year) ) ) then
+        useday = 28
+     end if
   end if
   call ESMF_TimeSet( date, yy=year, mm=month, dd=useday, s=sec, calendar=tm_cal, rc=rc)
   call chkrc(rc, sub//': error return from ESMF_TimeSet for set_time_float_from_date')
@@ -291,6 +295,18 @@ subroutine set_time_float_from_date( time, year, month, day, sec )
   call chkrc(rc, sub//': error return from ESMF_TimeIntervalGet for set_time_float_from_date')
 
 end subroutine set_time_float_from_date
+
+!=========================================================================================
+
+pure function is_leapyear( yr ) result( leap )
+!
+! Whether yr is a leap year under the Gregorian rule
+!
+  integer, intent(in) :: yr
+  logical             :: leap
+
+  leap = ( mod(yr, 400) == 0 .or. mod(yr, 100) /= 0 ) .and. mod(yr, 4) == 0
+end function is_leapyear
 
 !=========================================================================================
 

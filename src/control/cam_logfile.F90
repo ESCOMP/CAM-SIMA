@@ -120,6 +120,7 @@ contains
          case default
             write(iulog, '(3a,i0,a)') subname, ' WARNING: Ignoring invalid ', &
                  'log level, ', debug_output, ' (using 0, no extra output)'
+            debug_output = DEBUGOUT_NONE
          end select
       end if
 

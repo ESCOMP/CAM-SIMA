@@ -482,7 +482,7 @@ subroutine write_unstruct()
    call pio_write_darray(File, Tdesc, iodesc, var3d, ierr)
 
    do m_index = 1, qsize
-      !$omp parallel do num_threads(horz_num_threads) private(ie, k, j, i)
+      !$omp parallel do num_threads(horz_num_threads) private(ie, k, j, i, ii)
       do ie = 1, nelemd
          do k = 1, nlev
             ii = 1
@@ -515,7 +515,7 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
                        pio_global, pio_noerr, pio_double, pio_inq_dimlen, &
                        pio_inq_dimid, pio_inq_varid, pio_get_att, &
                        pio_seterrorhandling, pio_read_darray, pio_setframe, &
-                       pio_initdecomp, pio_read_darray
+                       pio_initdecomp, pio_freedecomp
    use cam_field_read,   only: cam_read_field
    use shr_kind_mod,     only: r8 => shr_kind_r8, i8=>shr_kind_i8
    use dyn_grid,         only: timelevel, fvm, elem, edgebuf
@@ -727,7 +727,7 @@ subroutine read_restart_dynamics(restart_file, dyn_in, dyn_out)
          call cam_read_field(trim(const_diag_name)//'_fvm', restart_file, var3d_fvm, readvar, 'lev', [1, nlev], &
                  gridname='FVM', timelevel=int(t_idx))
          if (.not. readvar) then
-            call endrun(subname//': Failed to read "'//trim(const_diag_name)//'" variable from restart file')
+            call endrun(subname//': Failed to read "'//trim(const_diag_name)//'_fvm" variable from restart file')
          end if
          do ie = 1, nelemd
             do k = 1, nlev
@@ -878,6 +878,9 @@ subroutine read_elem()
 
 
    deallocate(var3d)
+
+   call pio_freedecomp(restart_file, iodesc2d)
+   call pio_freedecomp(restart_file, iodesc3d)
 
    if (masterproc) write(iulog,*) sub//': completed successfully'
 

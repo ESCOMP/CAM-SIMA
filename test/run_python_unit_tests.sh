@@ -90,6 +90,7 @@ run_unittest test/unit/python/test_hist_config.py
 # Report
 if [ ${NUMERRORS} -gt 0 ]; then
   echo "${NUMERRORS} out of ${NUMTESTS} test collections FAILED"
+  exit 1
 else
   echo "All ${NUMTESTS} test collections PASSED!"
 fi

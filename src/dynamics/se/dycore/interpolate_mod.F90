@@ -1632,8 +1632,8 @@ end subroutine interpolate_ce
 
     if (npts==np) then
        interp => interp_p
-    else if (npts==np) then
-       call endrun('Error in interpolate_vector(): input must be on velocity grid')
+    else
+       call endrun('interpolate_vector2d: input must be on GLL grid')
     end if
 
 
@@ -1722,8 +1722,8 @@ end subroutine interpolate_ce
 
     if (npts==np) then
        interp => interp_p
-    else if (npts==np) then
-       call endrun('Error in interpolate_vector(): input must be on velocity grid')
+    else
+       call endrun('interpolate_vector3d: input must be on GLL grid')
     end if
 
 

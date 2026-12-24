@@ -1373,6 +1373,11 @@ CONTAINS
            !
            kmvis(1:SIZE(tracer, 1), 1) = 1.5_kind_phys * kmvis(1:SIZE(tracer, 1), 2) - 0.5_kind_phys * kmvis(1:SIZE(tracer, 1), 3)
            kmcnd(1:SIZE(tracer, 1), 1) = 1.5_kind_phys * kmcnd(1:SIZE(tracer, 1), 2) - 0.5_kind_phys * kmcnd(1:SIZE(tracer, 1), 3)
+           !
+           ! bottom interface takes the value of the interface above, as in the species-dependent branch
+           !
+           kmvis(1:SIZE(tracer, 1), SIZE(sponge_factor, 1) + 1) = kmvis(1:SIZE(tracer, 1), SIZE(sponge_factor, 1))
+           kmcnd(1:SIZE(tracer, 1), SIZE(sponge_factor, 1) + 1) = kmcnd(1:SIZE(tracer, 1), SIZE(sponge_factor, 1))
        else if (.not. get_at_interfaces) then
          do kdx = 1, SIZE(sponge_factor, 1)
            do idx = 1, SIZE(tracer, 1)

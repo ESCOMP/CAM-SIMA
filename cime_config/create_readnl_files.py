@@ -253,9 +253,9 @@ class NLVar:
             emsg += "that is currently supported."
             raise IndexError(emsg)
 
-        if self.var_type == "character":
+        if (self.var_type == "character") and (self.kind is None):
             # character arguments at least require a length
-            self.__valid &= self.kind is not None
+            self.__valid = False
             self.__kind_err = "No length argument for character type"
         # end if
         # Trap any errors
@@ -829,7 +829,7 @@ class SchemeNamelistInfo:
                     # end if
                     if grpvar.var_type == "character":
                         if dimstr:
-                            one = "(1)"
+                            one = f"({','.join(['1']*len(grpvar.array_len))})"
                         else:
                             one = ""
                         # end if

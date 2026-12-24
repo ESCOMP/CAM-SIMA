@@ -9,6 +9,7 @@ import re
 import shutil
 import logging
 import glob
+import copy
 
 _CIMEROOT = os.environ.get("CIMEROOT")
 if _CIMEROOT is None:
@@ -226,10 +227,10 @@ def buildnml(case, caseroot, compname):
     # Combine all ParamGen objects together:
     #---------------------------------------
 
-    pg_atm = pg_atm_list[0]
+    pg_atm_all = pg_atm_list[0]
 
     for pg_obj in pg_atm_list[1:]:
-        pg_atm.append_atm_in_pg(pg_obj)
+        pg_atm_all.append_atm_in_pg(pg_obj)
 
     # Sorted so drv_flds_in group order is deterministic across runs.
     drv_flds_groups = sorted(drv_flds_in_groups)
@@ -254,6 +255,10 @@ def buildnml(case, caseroot, compname):
     drv_flds_prev_vals = None
 
     for inst_counter in range(1, ninst+1):
+
+        # Each instance needs its own copy, as appending user_nl_cam
+        # and reducing the ParamGen object both modify it in place:
+        pg_atm = copy.deepcopy(pg_atm_all)
 
         #----------------------
         # Remove old input data:

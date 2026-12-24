@@ -1175,7 +1175,7 @@ contains
     type(trfile),      intent(in)     :: file
     real(r8),          intent(out)    :: datatimem
     real(r8),          intent(out)    :: datatimep
-    logical,           intent(inout)  :: times_found
+    logical,           intent(out)    :: times_found
 
     integer :: np1        ! current forward time index of dataset
     integer :: n, i      !
@@ -1187,6 +1187,9 @@ contains
 
     character(len=shr_kind_cm) :: errmsg
     character(len=*), parameter :: subname = 'find_times'
+
+    ! Callers test this flag after the call, so it must not carry a previous result.
+    times_found = .false.
 
     curr_tsize = size(file%curr_data_times)
     next_tsize = 0

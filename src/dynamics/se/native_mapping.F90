@@ -85,7 +85,7 @@ subroutine create_native_mapping_files(par, elem, maptype, ncol, clat, clon, are
     use shr_kind_mod,   only: r8=>shr_kind_r8
     use shr_infnan_mod, only: isnan=>shr_infnan_isnan
     use physconst,      only: pi
-    use cam_pio_utils,  only: cam_pio_openfile, cam_pio_createfile
+    use cam_pio_utils,  only: cam_pio_openfile, cam_pio_createfile, cam_pio_closefile
     use cam_logfile,    only: iulog
     use cam_abortutils, only: endrun, check_allocate
     use spmd_utils,     only: iam, masterproc
@@ -552,7 +552,7 @@ subroutine create_native_mapping_files(par, elem, maptype, ncol, clat, clon, are
 
        ierr = pio_put_var(ogfile, maska_id, grid_imask)
 
-       call pio_closefile(ogfile)
+       call cam_pio_closefile(ogfile)
 
        deallocate(grid_imask, lat,lon, h1d, col, row, dg_dims, ldof)
        do ii=1,nelemd

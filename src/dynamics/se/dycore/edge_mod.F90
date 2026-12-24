@@ -718,6 +718,8 @@ contains
     if(associated(edge%scountsFull)) deallocate(edge%scountsFull)
     if(associated(edge%sdisplsFull)) deallocate(edge%sdisplsFull)
     if(associated(edge%rdisplsFull)) deallocate(edge%rdisplsFull)
+    if(associated(edge%getDisplsFull)) deallocate(edge%getDisplsFull)
+    if(associated(edge%putDisplsFull)) deallocate(edge%putDisplsFull)
 
     ! Intra-node MPI Communication
     if(edge%nIntra>0) then

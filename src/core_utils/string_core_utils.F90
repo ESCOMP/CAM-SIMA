@@ -178,25 +178,25 @@ contains
                 allocate(character(fmt_len) :: format)
 
                 write(format, '(a, i0, 3a)') '(ss, ', n, '(i0, :, "', delimiter, '"))'
-                write(buffer, format) value
+                write(buffer, format) value(1:n)
             type is (integer(int64))
                 allocate(character(len=20 * n + len(delimiter) * (n - 1)) :: buffer)
                 fmt_len = 17 + len(delimiter) + floor(log10(real(n))) + 1
                 allocate(character(len=fmt_len) :: format)
 
                 write(format, '(a, i0, 3a)') '(ss, ', n, '(i0, :, "', delimiter, '"))'
-                write(buffer, format) value
+                write(buffer, format) value(1:n)
             type is (logical)
                 allocate(character(len=1 * n + len(delimiter) * (n - 1)) :: buffer)
                 fmt_len = 13 + len(delimiter) + floor(log10(real(n))) + 1
                 allocate(character(len=fmt_len) :: format)
 
                 write(format, '(a, i0, 3a)') '(', n, '(l1, :, "', delimiter, '"))'
-                write(buffer, format) value
+                write(buffer, format) value(1:n)
             type is (real(real32))
                 allocate(character(len=13 * n + len(delimiter) * (n - 1)) :: buffer)
 
-                if (maxval(abs(value)) < 1.0e5_real32) then
+                if (maxval(abs(value(1:n))) < 1.0e5_real32) then
                     fmt_len = 20 + len(delimiter) + floor(log10(real(n))) + 1
                     allocate(character(len=fmt_len) :: format)
                     write(format, '(a, i0, 3a)') '(ss, ', n, '(f13.6, :, "', delimiter, '"))'
@@ -206,11 +206,11 @@ contains
                     write(format, '(a, i0, 3a)') '(ss, ', n, '(es13.6e2, :, "', delimiter, '"))'
                 end if
 
-                write(buffer, format) value
+                write(buffer, format) value(1:n)
             type is (real(real64))
                 allocate(character(len=13 * n + len(delimiter) * (n - 1)) :: buffer)
 
-                if (maxval(abs(value)) < 1.0e5_real64) then
+                if (maxval(abs(value(1:n))) < 1.0e5_real64) then
                     fmt_len = 20 + len(delimiter) + floor(log10(real(n))) + 1
                     allocate(character(len=fmt_len) :: format)
                     write(format, '(a, i0, 3a)') '(ss, ', n, '(f13.6, :, "', delimiter, '"))'
@@ -220,7 +220,7 @@ contains
                     write(format, '(a, i0, 3a)') '(ss, ', n, '(es13.6e2, :, "', delimiter, '"))'
                 end if
 
-                write(buffer, format) value
+                write(buffer, format) value(1:n)
             class default
                 str = ''
 
