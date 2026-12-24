@@ -836,7 +836,7 @@
     <variable local_name="fsnt"
 	      standard_name="shortwave_net_outgoing_flux_at_model_top"
 	      units="W m-2" type="real" kind="kind_phys"
-	      allocatable="allocatable">
+	      allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>FSNT pbuf_FSNT</ic_file_input_names>
@@ -844,7 +844,7 @@
     <variable local_name="fsns"
 	      standard_name="shortwave_net_upward_flux_at_surface"
 	      units="W m-2" type="real" kind="kind_phys"
-	      allocatable="allocatable">
+	      allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>FSNS pbuf_FSNS</ic_file_input_names>
@@ -852,7 +852,7 @@
     <variable local_name="flnt"
 	      standard_name="longwave_net_outgoing_flux_at_model_top"
 	      units="W m-2" type="real" kind="kind_phys"
-	      allocatable="allocatable">
+	      allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>FLNT pbuf_FLNT</ic_file_input_names>
@@ -860,7 +860,7 @@
     <variable local_name="flns"
 	      standard_name="longwave_net_upward_flux_at_surface"
 	      units="W m-2" type="real" kind="kind_phys"
-	      allocatable="allocatable">
+	      allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>FLNS pbuf_FLNS</ic_file_input_names>
@@ -1750,7 +1750,7 @@
     <variable local_name="dgncur_a"
               standard_name="dry_number_mode_diameter_of_modal_aerosol"
               units="m" type="real" kind="kind_phys"
-              allocatable="allocatable, target">
+              allocatable="allocatable, target" restart="true">
       <long_name>dry number mode diameter of modal aerosol</long_name>
       <dimensions>horizontal_dimension vertical_layer_dimension number_of_aerosol_modes</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
@@ -1758,7 +1758,7 @@
     <variable local_name="dgncur_awet"
               standard_name="wet_number_mode_diameter_of_modal_aerosol"
               units="m" type="real" kind="kind_phys"
-              allocatable="allocatable, target">
+              allocatable="allocatable, target" restart="true">
       <long_name>wet number mode diameter of modal aerosol (from previous timestep)</long_name>
       <dimensions>horizontal_dimension vertical_layer_dimension number_of_aerosol_modes</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
@@ -1930,7 +1930,7 @@
     <variable local_name="kvm"
               standard_name="eddy_momentum_diffusivity_at_interfaces"
               units="m2 s-1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension vertical_interface_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_kvm</ic_file_input_names>
@@ -1938,7 +1938,7 @@
     <variable local_name="kvh"
               standard_name="eddy_heat_diffusivity_at_interfaces"
               units="m2 s-1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension vertical_interface_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_kvh</ic_file_input_names>
@@ -1946,7 +1946,7 @@
     <variable local_name="tke"
               standard_name="tke_at_interfaces"
               units="m2 s-2" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension vertical_interface_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_tke</ic_file_input_names>
@@ -2006,6 +2006,7 @@
          however, it is shared with taublj{x,y}; in order to distinguish between these two in CAM snapshots,
          an alternate standard name is currently used. When CAM snapshots are retired, only either
          Beljaars or TMS (which are mutually exclusive) provide the {east,north}ward_orographic_form_drag_stress_at_surface. -->
+    <!-- TMS is only used for CAM5 snapshot testing and will not be implemented as a scheme in SIMA. -->
     <variable local_name="tautmsx"
               standard_name="eastward_turbulent_mountain_surface_stress_tbd"
               units="N m-2" type="real" kind="kind_phys"
@@ -2406,7 +2407,7 @@
     <variable local_name="concld"
               standard_name="convective_cloud_area_fraction"
               units="fraction" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension vertical_layer_dimension</dimensions>
       <initial_value>0._kind_phys</initial_value>
       <ic_file_input_names>CONCLD pbuf_CONCLD</ic_file_input_names>
