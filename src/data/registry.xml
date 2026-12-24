@@ -1896,10 +1896,13 @@
     <variable local_name="cush"
               standard_name="shallow_convective_scale_height"
               units="m" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true"
+              diagnostic_name="CUSH">
       <dimensions>horizontal_dimension</dimensions>
-      <initial_value>0.0_kind_phys</initial_value>
-      <ic_file_input_names>pbuf_cush</ic_file_input_names>
+      <!-- UW shallow convection reads the previous timestep's value, so this has to be on the restart file.
+           1000 m is the cold start value used by CAM when CUSH is not on the initial file. -->
+      <initial_value>1000.0_kind_phys</initial_value>
+      <ic_file_input_names>pbuf_cush CUSH</ic_file_input_names>
     </variable>
 
     <!-- rk_stratiform microphysics/macrophysics variables - need to be kept in the CAM registry -->
