@@ -2006,10 +2006,11 @@
          however, it is shared with taublj{x,y}; in order to distinguish between these two in CAM snapshots,
          an alternate standard name is currently used. When CAM snapshots are retired, only either
          Beljaars or TMS (which are mutually exclusive) provide the {east,north}ward_orographic_form_drag_stress_at_surface. -->
+    <!-- TMS is only used for CAM5 snapshot testing and will not be implemented as a scheme in SIMA. -->
     <variable local_name="tautmsx"
               standard_name="eastward_turbulent_mountain_surface_stress_tbd"
               units="N m-2" type="real" kind="kind_phys"
-              allocatable="allocatable" restart="true">
+              allocatable="allocatable">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_tautmsx</ic_file_input_names>
@@ -2017,7 +2018,7 @@
     <variable local_name="tautmsy"
               standard_name="northward_turbulent_mountain_surface_stress_tbd"
               units="N m-2" type="real" kind="kind_phys"
-              allocatable="allocatable" restart="true">
+              allocatable="allocatable">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_tautmsy</ic_file_input_names>
