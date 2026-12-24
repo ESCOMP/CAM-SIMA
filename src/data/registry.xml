@@ -1631,7 +1631,7 @@
               allocatable="allocatable" restart="true"
               diagnostic_name="TPERT">
       <dimensions>horizontal_dimension</dimensions>
-      <initial_value>273.15_kind_phys</initial_value>
+      <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>tpert pbuf_tpert</ic_file_input_names>
     </variable>
     <variable local_name="wsedl"

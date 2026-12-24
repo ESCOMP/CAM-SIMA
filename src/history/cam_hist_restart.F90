@@ -28,7 +28,7 @@ module cam_hist_restart
     !
     !   The size of these parameters should match the assignments in restart_vars_setnames and restart_dims_setnames below
     !
-    integer, parameter :: num_restart_vars = 21
+    integer, parameter :: num_restart_vars = 23
     integer, parameter :: num_restart_dims = 10
     type(restart_variable_t)  :: restart_vars(num_restart_vars)
     type(restart_dimension_t) :: restart_dims(num_restart_dims)
@@ -110,6 +110,8 @@ contains
       integer :: num_levels(max_num_fields, size(hist_configs))
       integer :: fill_flag(max_num_fields, size(hist_configs))
       integer :: dimensions(max_dimensions, max_num_fields, size(hist_configs))
+      integer :: last_years_written(size(hist_configs))
+      integer :: last_months_written(size(hist_configs))
       character(len=max_fieldname_len) :: field_list(max_num_fields, size(hist_configs))
       character(len=max_fieldname_len), allocatable :: field_list_config(:)
       character(len=max_chars) :: output_freq(size(hist_configs))
@@ -166,6 +168,9 @@ contains
           hist_precision(idx) = hist_configs(idx)%precision()
           ! Get the interval start time
           beg_time(idx) = hist_configs(idx)%get_beg_time()
+          ! Get the last year and month written
+          last_years_written(idx) = hist_configs(idx)%get_last_year_written()
+          last_months_written(idx) = hist_configs(idx)%get_last_month_written()
           ! Get field-specific info vv
           ! Get accumulated flags for each field
           avg_flag(1:num_fields(idx), idx) = hist_configs(idx)%get_averaging_flags()
@@ -238,6 +243,10 @@ contains
             ierr = pio_put_var(restart_file, restart_vars(idx)%vdesc, dim_names)
          case ('rh_file_path')
             ierr = pio_put_var(restart_file, restart_vars(idx)%vdesc, restart_file_paths)
+         case ('last_year_written')
+            ierr = pio_put_var(restart_file, restart_vars(idx)%vdesc, last_years_written)
+         case ('last_month_written')
+            ierr = pio_put_var(restart_file, restart_vars(idx)%vdesc, last_months_written)
          case default
          end select
          if (ierr /= 0) then
@@ -247,7 +256,7 @@ contains
    end subroutine hist_restart_write
 
    subroutine hist_restart_read(restart_file, hist_configs, has_rh, restart_file_paths, num_frames, current_files, &
-                                beg_time)
+                                beg_time, last_months_written, last_years_written)
       ! Read history fields from the .r. file
       use pio,            only: file_desc_t, pio_inq_varid, pio_seterrorhandling, pio_get_var
       use pio,            only: PIO_BCAST_ERROR, pio_inq_dimid, PIO_INTERNAL_ERROR, pio_inq_dimlen
@@ -266,6 +275,8 @@ contains
       integer, allocatable, intent(out) :: num_frames(:)
       character(len=max_string_len), allocatable, intent(out) :: current_files(:,:)
       real(r8), allocatable, intent(out) :: beg_time(:)
+      integer, allocatable, intent(out) :: last_months_written(:)
+      integer, allocatable, intent(out) :: last_years_written(:)
       ! Local variables
       type(hist_file_t) :: rest_config
       integer :: idx, fld_idx, ierr
@@ -359,6 +370,12 @@ contains
             line=__LINE__-1, errmsg=errmsg)
       allocate(volume(num_configs), stat=ierr, errmsg=errmsg)
       call check_allocate(ierr, subname, 'volume', file=__FILE__, &
+            line=__LINE__-1, errmsg=errmsg)
+      allocate(last_months_written(num_configs), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'last_months_written', file=__FILE__, &
+            line=__LINE__-1, errmsg=errmsg)
+      allocate(last_years_written(num_configs), stat=ierr, errmsg=errmsg)
+      call check_allocate(ierr, subname, 'last_years_written', file=__FILE__, &
             line=__LINE__-1, errmsg=errmsg)
       allocate(output_freq(num_configs), stat=ierr, errmsg=errmsg)
       call check_allocate(ierr, subname, 'output_freq', file=__FILE__, &
@@ -454,6 +471,10 @@ contains
             ierr = pio_get_var(restart_file, vdesc, dim_names)
          case('rh_file_path')
             ierr = pio_get_var(restart_file, vdesc, restart_file_paths)
+         case('last_year_written')
+            ierr = pio_get_var(restart_file, vdesc, last_years_written)
+         case('last_month_written')
+            ierr = pio_get_var(restart_file, vdesc, last_months_written)
          case default
             write(iulog,*) subname, ': history restart variable not being read from file: ', trim(restart_vars(idx)%var_name)
          end select
@@ -525,9 +546,6 @@ contains
              min_fields(:min_fields_idx), max_fields_list(:max_fields_idx), var_fields(:var_fields_idx), write_nstep0)
 
          call rest_config%check_restart_consistency(hist_configs(idx))
-
-         ! Overwrite current stats from restart file
-         call hist_configs(idx)%overwrite_restart_info(num_frames(idx), current_files(idx,:), beg_time(idx))
 
          call rest_config%reset()
 
@@ -693,6 +711,18 @@ contains
       restart_vars(rvar_index)%number_of_dimensions = 2
       restart_vars(rvar_index)%dimension_ids(1) = max_string_len_dim_ind
       restart_vars(rvar_index)%dimension_ids(2) = num_configs_dim_ind
+
+      rvar_index = rvar_index + 1
+      restart_vars(rvar_index)%var_name = 'last_month_written'
+      restart_vars(rvar_index)%var_type = pio_int
+      restart_vars(rvar_index)%number_of_dimensions = 1
+      restart_vars(rvar_index)%dimension_ids(1) = num_configs_dim_ind
+
+      rvar_index = rvar_index + 1
+      restart_vars(rvar_index)%var_name = 'last_year_written'
+      restart_vars(rvar_index)%var_type = pio_int
+      restart_vars(rvar_index)%number_of_dimensions = 1
+      restart_vars(rvar_index)%dimension_ids(1) = num_configs_dim_ind
 
    end subroutine set_restart_variable_names
 

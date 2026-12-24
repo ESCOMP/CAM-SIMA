@@ -63,6 +63,8 @@ module cam_history
    character(len=max_string_len), allocatable :: current_files(:,:)
    character(len=max_string_len), allocatable :: rh_file_paths(:)
    real(r8), allocatable :: beg_times(:)
+   integer, allocatable :: last_months_written(:)
+   integer, allocatable :: last_years_written(:)
 
 contains
 
@@ -122,8 +124,7 @@ contains
       character(len=8)  :: out_frq_type
       logical           :: write_history, write_nstep0
       character(len=cl) :: filename_spec, prev_filename_spec
-      logical           :: restart
-      logical           :: month_changed
+      integer           :: mon_adj ! Current month, shifted by 12 across a year boundary
 
       ! Get nstep
       nstep = get_nstep()
@@ -134,20 +135,12 @@ contains
       ! Get current time
       call get_curr_date(yr, mon, day, ncsec)
 
-      ! peverwhee - TODO: remove when restarts are implemented
-      restart = .false.
-
       just_written = .false.
 
       ! Loop over history volumes
       do file_idx = 1, size(hist_configs)
          ! Determine if it's time to write!
-         if (nstep == 0) then
-            call hist_configs(file_idx)%set_last_year_written(yr)
-            call hist_configs(file_idx)%set_last_month_written(mon)
-         end if
          write_history = .false.
-         month_changed = .false.
          call hist_configs(file_idx)%output_freq_separate(out_frq_mult, out_frq_type)
          select case(trim(out_frq_type))
             case('step')
@@ -177,19 +170,16 @@ contains
             case('month')
                ! Determine if it has been out_frq_mult months since the
                !  last write
+               ! Use a local copy of the month so that the year-boundary
+               !  shift does not leak into later history volumes
                last_month_written = hist_configs(file_idx)%get_last_month_written()
-               if (mon < last_month_written) then
-                  mon = mon + 12
-                  month_changed = .true.
+               mon_adj = mon
+               if (mon_adj < last_month_written) then
+                  mon_adj = mon_adj + 12
                end if
-               if ((mon - last_month_written == out_frq_mult) .and. ncsec == 0 .and. day == 1) then
+               if ((mon_adj - last_month_written == out_frq_mult) .and. ncsec == 0 .and. day == 1) then
                   write_history = .true.
-                  if (month_changed) then
-                     last_month_written = mon - 12
-                  else
-                     last_month_written = mon
-                  end if
-                  call hist_configs(file_idx)%set_last_month_written(last_month_written)
+                  call hist_configs(file_idx)%set_last_month_written(mon)
                end if
             case('year')
                ! Determine if it has been out_frq_mult years since the
@@ -261,7 +251,7 @@ contains
       !
       !-----------------------------------------------------------------------
       use shr_sys_mod,      only: shr_sys_getenv
-      use time_manager,     only: get_prev_time, get_curr_time
+      use time_manager,     only: get_prev_time, get_curr_time, get_curr_date
       use spmd_utils,       only: mpicom, masterprocid, masterproc
       use mpi,              only: mpi_character
       use cam_abortutils,   only: endrun
@@ -280,6 +270,7 @@ contains
       !
       integer :: file_idx          ! file, field indices
       integer :: day, sec          ! day and seconds from base date
+      integer :: yr, mon, mday, tod ! current date
       integer :: rcode             ! shr_sys_getenv return code
       character(len=*), parameter :: subname = 'history_init_files: '
 
@@ -330,6 +321,14 @@ contains
       do file_idx = 1, size(hist_configs)
          ! Set up fields and buffers
          call hist_configs(file_idx)%set_up_fields(possible_field_list, day, sec)
+      end do
+
+      ! Initialize the last month and year written to the current date
+      ! On restart runs, these are overwritten with the values from the restart file.
+      call get_curr_date(yr, mon, mday, tod)
+      do file_idx = 1, size(hist_configs)
+         call hist_configs(file_idx)%set_last_year_written(yr)
+         call hist_configs(file_idx)%set_last_month_written(mon)
       end do
 
       ! Deallocate the possible field list hash table
@@ -984,7 +983,7 @@ contains
       end if
 
       call hist_restart_read(restart_file, hist_configs, has_rh, rh_file_paths, num_frames, current_files, &
-           beg_times)
+           beg_times, last_months_written, last_years_written)
 
    end subroutine read_restart_history
 
@@ -1001,7 +1000,7 @@ contains
       ! Overwrite hist configs with restart info
       do config_idx = 1, size(hist_configs)
          call hist_configs(config_idx)%overwrite_restart_info(num_frames(config_idx), current_files(config_idx,:), &
-              beg_times(config_idx))
+              beg_times(config_idx), last_months_written(config_idx), last_years_written(config_idx))
          ! Reopen any partially written history file(s) so that output
          ! continues to be appended to them
          call hist_configs(config_idx)%reopen_files()
