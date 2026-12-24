@@ -405,10 +405,13 @@ def _set_rrtmgp_dependencies(dependency_files, gpu_flag):
     for file_path in dependency_files:
         if any(subdir in file_path for subdir in rrtmgp_subdirs):
             if any(rfile in file_path for rfile in rrtmgp_files):
-                if (gpu_flag and 'accel' in file_path):
+                #The GPU versions live in an "accel" sub-directory.  Check
+                #only that directory, not the whole (user-dependent) path:
+                is_accel = os.path.basename(os.path.dirname(file_path)) == 'accel'
+                if (gpu_flag and is_accel):
                     #If GPU-enabled and is "accelerated", include it:
                     new_dependency_files.append(file_path)
-                elif (not gpu_flag and 'accel' not in file_path):
+                elif (not gpu_flag and not is_accel):
                     #If CPU-only and not "accelerated", include it:
                     new_dependency_files.append(file_path)
             else:
@@ -684,7 +687,7 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
         # Copy all 'utilities' source files to the build directory
         atm_phys_utilities_files = glob.glob(os.path.join(atm_phys_utilities_dir, "*.F90"))
         for util_file in atm_phys_utilities_files:
-            shutil.copy(util_file, physics_blddir)
+            _update_file(os.path.basename(util_file), util_file, physics_blddir)
         # end for
 
         # Copy to_be_ccppized utility modules to the build directory,
@@ -704,7 +707,7 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
         # Copy all 'to_be_ccppized' source files to the build directory
         atm_phys_to_be_ccppized_files = glob.glob(os.path.join(atm_phys_to_be_ccppized_dir, "*.F90"))
         for to_be_ccppized_file in atm_phys_to_be_ccppized_files:
-           shutil.copy(to_be_ccppized_file, physics_blddir)
+           _update_file(os.path.basename(to_be_ccppized_file), to_be_ccppized_file, physics_blddir)
         # end for
 
         # Copy 'phys_utils' modules to the build directory,
@@ -724,7 +727,7 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
         # Copy all 'phys_utils' source files to the build directory
         atm_phys_phys_utils_files = glob.glob(os.path.join(atm_phys_phys_utils_dir, "*.F90"))
         for util_file in atm_phys_phys_utils_files:
-            shutil.copy(util_file, physics_blddir)
+            _update_file(os.path.basename(util_file), util_file, physics_blddir)
 
     # end if (do_gen_ccpp)
 

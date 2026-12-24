@@ -55,6 +55,26 @@ def write_ccpp_table_header(name, outfile):
     outfile.write(rf"!! \htmlinclude {name}.html", 0)
 
 ###############################################################################
+def xml_bool_attribute(node, attr_name, default=False):
+###############################################################################
+    """Return the value of the boolean XML attribute, <attr_name>, of <node>
+    as a python bool, or <default> if <node> does not have that attribute.
+    The registry schema type (xs:boolean) allows 'true', 'false', '1' and '0'.
+
+    >>> xml_bool_attribute(ET.fromstring('<variable advected="true"/>'), 'advected')
+    True
+    >>> xml_bool_attribute(ET.fromstring('<variable advected="false"/>'), 'advected')
+    False
+    >>> xml_bool_attribute(ET.fromstring('<variable/>'), 'advected')
+    False
+    """
+    value = node.get(attr_name)
+    if value is None:
+        return default
+    # end if
+    return value.strip().lower() in ('true', '1')
+
+###############################################################################
 class TypeEntry:
 ###############################################################################
     "Simple type to capture a type and its source module name"
@@ -164,12 +184,13 @@ class VarBase:
         self.__local_index_name = local_index_name
         self.__local_index_name_str = local_index_name_str
         self.__allocatable = elem_node.get('allocatable', default=alloc_default)
-        self.__constituent = elem_node.get("constituent", default=False)
-        self.__advected    = elem_node.get("advected", default=False)
-        self.__restart     = elem_node.get("restart", default=False)
+        self.__constituent = xml_bool_attribute(elem_node, "constituent")
+        self.__advected    = xml_bool_attribute(elem_node, "advected")
+        self.__restart     = xml_bool_attribute(elem_node, "restart")
         self.__diag_name   = elem_node.get("diagnostic_name", default=local_name)
-        self.__tstep_init  = elem_node.get("phys_timestep_init_zero",
-                                           default=tstep_init_default)
+        self.__tstep_init  = xml_bool_attribute(elem_node,
+                                                "phys_timestep_init_zero",
+                                                default=tstep_init_default)
         if self.__allocatable == "none":
             self.__allocatable = ""
         # end if
@@ -191,7 +212,7 @@ class VarBase:
                 #  If the number of matching attributes is greater than the
                 #  default or a previous match, pick this one
                 matches = 0
-                if not attrib.keys():
+                if not attrib.keys() and self.__initial_value_match == 0:
                     self.__initial_value = attrib.text
                 # end if (no attributes, this is the default)
                 for att in attrib.keys():
@@ -491,7 +512,7 @@ class ArrayElement(VarBase):
         var = vdict.find_variable_by_standard_name(index_name)
         if not var:
             emsg = "Unknown array index, '{}', in '{}'"
-            raise ValueError(emsg.format(self.index_name, parent_name))
+            raise ValueError(emsg.format(index_name, parent_name))
         # end if
         #Save index variable local name:
         local_index_name = var.local_name
@@ -987,7 +1008,7 @@ class VarDict(OrderedDict):
         if local_name.lower() in self:
             # We already have a matching variable, error!
             emsg = "duplicate variable local_name, '{}', in {}"
-            ovar = self[local_name]
+            ovar = self[local_name.lower()]
             if (ovar is not None) and (ovar.standard_name != std_name):
                 emsg2 = ", already defined with standard_name, '{}'"
                 emsg += emsg2.format(ovar.standard_name)
@@ -1164,7 +1185,7 @@ class DDT:
                     "not known")
             raise ValueError(emsg.format(self.ddt_type, extends))
         # end if
-        self.__bindc = ddt_node.get('bindC', default=False)
+        self.__bindc = xml_bool_attribute(ddt_node, 'bindC')
         if self.__extends and self.__bindc:
             emsg = ("DDT, '{}', cannot have both 'extends' and 'bindC' "
                     "attributes")
@@ -1864,7 +1885,7 @@ def _create_constituent_list(registry):
         if section.tag == 'file':
             for obj in section:
                 if obj.tag == 'variable':
-                    if obj.get('constituent'):
+                    if xml_bool_attribute(obj, 'constituent'):
                         stdname = obj.get('standard_name')
                         constituent_list.append(stdname)
                     # end if (ignore non-constituents)
@@ -1887,7 +1908,7 @@ def _create_restart_dict(registry):
         if section.tag == 'file':
             for obj in section:
                 if obj.tag == 'variable':
-                    if obj.get('restart'):
+                    if xml_bool_attribute(obj, 'restart'):
                         stdname = obj.get('standard_name')
                         diagnostic_name = obj.get('diagnostic_name')
                         if diagnostic_name:
@@ -1988,6 +2009,7 @@ def gen_registry(registry_file, dycore, outdir, indent,
         files = None
         ic_names = None
         registry_constituents = None
+        restart_vars = None
         vars_init_value = None
     else:
         library_name = registry.get('name')

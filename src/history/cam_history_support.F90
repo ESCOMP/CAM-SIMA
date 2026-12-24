@@ -1299,7 +1299,9 @@ module cam_history_support
      character(len=8)            :: fmt_str  ! Format string
 
      ! Initialize output
-     errmsg = ''
+     if (present(errmsg)) then
+        errmsg = ''
+     end if
      multiplier = -1
      token = ''
      ! Do we have a multipler?

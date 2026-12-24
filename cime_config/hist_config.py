@@ -40,7 +40,9 @@ _TIME_PERIODS = ['nsteps', 'nstep', 'nseconds', 'nsecond',
                  'nminutes', 'nminute', 'nhours', 'nhour', 'ndays',
                  'nday', 'nmonths', 'nmonth', 'nyears', 'nyear',
                  'steps', 'seconds', 'minutes', 'hours',
-                 'days', 'months', 'years']
+                 'days', 'months', 'years',
+                 'step', 'second', 'minute', 'hour',
+                 'day', 'month', 'year']
 _OUT_PRECS = ['REAL32', 'REAL64']
 _TRUE_VALUES  = {"true", "t", ".true."}
 _FALSE_VALUES = {"false", "f", ".false."}
@@ -161,9 +163,9 @@ def _is_mult_period(entry):
     >>> _is_mult_period("3 * nmonths")
     ((3, 'nmonths'), None)
     >>> _is_mult_period("2*fortnights")
-    (None, 'period ("fortnights") must be one of nsteps, nstep, nseconds, nsecond, nminutes, nminute, nhours, nhour, ndays, nday, nmonths, nmonth, nyears, nyear, steps, seconds, minutes, hours, days, months, years')
+    (None, 'period ("fortnights") must be one of nsteps, nstep, nseconds, nsecond, nminutes, nminute, nhours, nhour, ndays, nday, nmonths, nmonth, nyears, nyear, steps, seconds, minutes, hours, days, months, years, step, second, minute, hour, day, month, year')
     >>> _is_mult_period("7*nhours of day")
-    (None, 'period ("nhours of day") must be one of nsteps, nstep, nseconds, nsecond, nminutes, nminute, nhours, nhour, ndays, nday, nmonths, nmonth, nyears, nyear, steps, seconds, minutes, hours, days, months, years')
+    (None, 'period ("nhours of day") must be one of nsteps, nstep, nseconds, nsecond, nminutes, nminute, nhours, nhour, ndays, nday, nmonths, nmonth, nyears, nyear, steps, seconds, minutes, hours, days, months, years, step, second, minute, hour, day, month, year')
     >>> _is_mult_period(" ")
     (None, 'frequency ([<mult>*]period) is required, found " "')
     >>> _is_mult_period("1*nyear")
@@ -320,7 +322,7 @@ def _parse_hist_config_line(line, no_command_ok=False):
         # We have a history configuration command, parse it
         hconfig = _HIST_CONFIG_ENTRY_OBJS[cmd]
         entry, errmsg = hconfig.get_entry(sline)
-    elif no_command_ok:
+    elif no_command_ok and not cmd.startswith("hist_"):
         errmsg = None
     else:
         cmd = None
@@ -560,6 +562,9 @@ class HistConfigEntry():
         entry_val, errmsg = self.__entry_check_fn(groups['idents'])
         if entry_val:
             return (entry_val, vol), errmsg
+        if not errmsg:
+            errmsg = f"Invalid or missing value, '{groups['idents']}', for {self.name}"
+        # end if
         return None, errmsg
 
     def process_data(self, hist_config, data, pobj, logger):
@@ -818,7 +823,8 @@ class HistoryVolConfig():
 
     def set_file_type(self, ftype, pobj, logger):
         """Modify the file_type property of this HistoryVolConfig object"""
-        if ftype.strip().lower() in self.__HFILE_TYPES:
+        ftype = ftype.strip().lower()
+        if ftype in self.__HFILE_TYPES:
             self.__file_type = ftype
         else:
             tstr = f", must be one of ({', '.join(self.__HFILE_TYPES)})."

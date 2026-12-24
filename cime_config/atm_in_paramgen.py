@@ -140,10 +140,12 @@ def _is_nml_logical_true(varname, var_val):
         return var_val
     #End if
     if isinstance(var_val, str):
-        if var_val.lower() in {"true", ".true.", "1"}:
+        #Ignore surrounding white space (e.g. after an array comma):
+        var_val_lower = var_val.strip().lower()
+        if var_val_lower in {"true", ".true.", "1"}:
             return True
         #End if
-        if var_val.lower() in {"false", ".false.", "0"}:
+        if var_val_lower in {"false", ".false.", "0"}:
             return False
         #End if
 
@@ -644,6 +646,13 @@ def _check_string_quotes(var_name, var_val):
     emsg += " but its input value:"
     emsg += f"\n{var_val}\n"
     emsg += "has mis-matched quotes.  Please fix."
+
+    #An empty value (e.g. two commas in a row) has no quotes to check:
+    if not var_val_strip:
+        emsg = f"Namelist entry '{var_name}' is of type character"
+        emsg += " but has an empty value.  Please fix."
+        raise AtmInParamGenError(emsg)
+    #End if
 
     #Check if starting and ending quotes exist and match:
     if var_val_strip[0] in _QUOTE_SET:
@@ -1415,7 +1424,7 @@ class AtmInParamGen(ParamGen):
                         #Check if value string ends in array continuation:
                         if is_array:
                             #Check if the string ends in a comma (,):
-                            if val_str.strip()[-1] == ",":
+                            if val_str.endswith(","):
                                 #If so, then make "array_continue_line" fully true:
                                 is_continue_line = True
                             #End if
@@ -1547,7 +1556,9 @@ class AtmInParamGen(ParamGen):
                         #Split the value into its array elements,
                         #this assumes that a comma (,) is the element
                         #delimiter:
-                        array_elems = val.split(",")
+                        #A trailing comma is a valid namelist value separator,
+                        #not an extra (empty) array element, so drop it first:
+                        array_elems = val.rstrip(", \t\n").split(",")
 
                         #Write beginning of namelist entry:
                         nml_str = f"    {var} = "

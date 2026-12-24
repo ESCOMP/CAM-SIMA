@@ -309,11 +309,11 @@ CONTAINS
       ! dycores this should only be done at the first timestep:
       if (.not. use_init_variables) then
         !First time step, so always call:
-        call physics_read_data(ncdata, suite_names, data_frame,               &
+        call physics_read_data(ncdata, [phys_suite_name], data_frame,         &
                                read_initialized_variables=use_init_variables)
       else if(is_null_dycore) then
         !Using null dycore, so call every time step:
-        call physics_read_data(ncdata, suite_names, data_frame,               &
+        call physics_read_data(ncdata, [phys_suite_name], data_frame,         &
                                read_initialized_variables=use_init_variables)
       end if
 
@@ -379,7 +379,7 @@ CONTAINS
       ! Determine if physics_check should be run:
       if (trim(ncdata_check) /= trim(unset_path_str)) then
          if (do_ncdata_check) then
-            call physics_check_data(ncdata_check, suite_names, data_frame,  &
+            call physics_check_data(ncdata_check, [phys_suite_name], data_frame, &
                                     min_difference, min_relative_value,     &
                                     ncdata_check_err)
          end if

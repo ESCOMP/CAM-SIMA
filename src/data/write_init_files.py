@@ -650,7 +650,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     #Write starting declaration of protected logical array:
     outfile.comment("Array indicating whether or not variable is protected:", 1)
     declare_str = "logical, public, protected :: protected_vars(phys_var_num)"
-    if host_vars:
+    if host_vars or registry_constituents:
         declare_str += "= [ &"
     # end if
     outfile.write(declare_str, 1)
@@ -691,7 +691,7 @@ def write_ic_arrays(outfile, ic_name_dict, ic_max_len,
     #Write starting declaration of initialized logical array:
     outfile.comment("Variable state (UNINITIALIZED, INTIIALIZED, PARAM or READ_FROM_FILE):", 1)
     declare_str = "integer, public, protected :: initialized_vars(phys_var_num)"
-    if host_vars:
+    if host_vars or registry_constituents:
         declare_str += "= [ &"
     # end if
     outfile.write(declare_str, 1)
