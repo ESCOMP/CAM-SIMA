@@ -74,7 +74,16 @@ module dyn_comp
     !> This array contains the indexes of constituents advected by MPAS dynamical core. For example, if CAM-SIMA has
     !> 5 constituents in total, and MPAS dynamical core only advects the 1st, 3rd, and 4th ones, then this array
     !> will be [1, 3, 4].
+#ifdef __NVCOMPILER
+    !> In Fortran, module variables are "host-associated" in their submodules rather than "use-associated". Therefore,
+    !> submodule procedures are still allowed to modify `protected` module variables. However, nvfortran (as of version 26.11)
+    !> implements the Fortran standard incorrectly, blocking submodule procedures from modifying `protected` module variables.
+    !> Drop the `protected` attribute as a workaround.
+    integer, allocatable :: advected_constituent_index(:)
+#else
+    !> Keep the `protected` attribute for the other compilers.
     integer, allocatable, protected :: advected_constituent_index(:)
+#endif
 
     !> The "instance/object" of MPAS dynamical core.
     type(mpas_dynamical_core_type) :: mpas_dynamical_core

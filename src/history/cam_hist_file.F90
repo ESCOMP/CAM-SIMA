@@ -97,7 +97,7 @@ module cam_hist_file
       type(hist_hash_table_t),          private :: field_list_hash_table
 
       ! Restart info
-      character(len=cl), allocatable, private :: restart_file_name
+      character(len=cl),             private :: restart_file_name
       type(file_desc_t),             private :: restart_file
       type(pio_ids_t),               private :: restart_pio_ids
       type(var_desc_t), allocatable, private :: restart_file_varids(:,:)
@@ -814,7 +814,7 @@ contains
       use shr_kind_mod,   only: cm => shr_kind_cm
       ! Dummy arguments
       class(hist_file_t),         intent(in)    :: this
-      class(hist_file_t),         intent(in)    :: hist_comp
+      type(hist_file_t),          intent(in)    :: hist_comp
       ! Local variables
       logical :: has_error
       logical :: has_field_error
