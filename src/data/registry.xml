@@ -769,7 +769,7 @@
     <variable local_name="acprecl"
               standard_name="accumulated_stratiform_precipitation_rate_for_precipitation_efficiency"
               units="m s-1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_ACPRECL</ic_file_input_names>
@@ -777,7 +777,7 @@
     <variable local_name="acgcme"
               standard_name="accumulated_cloud_liquid_condensation_rate_for_precipitation_efficiency"
               units="m s-1" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_ACGCME</ic_file_input_names>
@@ -785,7 +785,7 @@
     <variable local_name="acnum"
               standard_name="number_of_timesteps_accumulated_for_precipitation_efficiency"
               units="count" type="real" kind="kind_phys"
-              allocatable="allocatable">
+              allocatable="allocatable" restart="true">
       <dimensions>horizontal_dimension</dimensions>
       <initial_value>0.0_kind_phys</initial_value>
       <ic_file_input_names>pbuf_ACNUM</ic_file_input_names>
