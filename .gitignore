@@ -21,4 +21,7 @@ build/
 .#*
 \#*#
 **/.vscode/
-.claude/
+# Ignore agent temporaries
+.sashiko
+.claude
+.agents

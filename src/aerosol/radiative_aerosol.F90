@@ -88,14 +88,14 @@ function rad_aer_num_name(list_idx, spc_name_in, num_name_out, mode_out, spec_ou
            found = .true.
            if (present(mode_out)) then
               mode_out = n
-           endif
+           end if
            if (present(spec_out)) then
               spec_out = m
-           endif
+           end if
            return
-        endif
-     enddo
-  enddo
+        end if
+     end do
+  end do
 
 end function rad_aer_num_name
 
@@ -134,17 +134,17 @@ subroutine rad_aer_get_info(list_idx, aernames, naero, nmodes, nbins)
    ! number of bulk aerosols in list
    if (present(naero)) then
       naero = a_list%numaerosols
-   endif
+   end if
 
    ! number of aerosol modes in list
    if (present(nmodes)) then
       nmodes = m_list%nmodes
-   endif
+   end if
 
    ! number of aerosol bins in list
    if (present(nbins)) then
       nbins = s_list%nbins
-   endif
+   end if
 
    ! names of aerosols in list
    if (present(aernames)) then
@@ -205,22 +205,22 @@ subroutine rad_aer_get_info_by_mode(list_idx, m_idx, &
    ! mode type
    if (present(mode_type)) then
       mode_type = modes%types(mm)
-   endif
+   end if
 
    ! number of species in the mode
    if (present(nspec)) then
       nspec = modes%comps(mm)%nspec
-   endif
+   end if
 
    ! name of interstitial number mixing ratio
    if (present(num_name)) then
       num_name = modes%comps(mm)%camname_num_a
-   endif
+   end if
 
    ! name of cloud borne number mixing ratio
    if (present(num_name_cw)) then
       num_name_cw = modes%comps(mm)%camname_num_c
-   endif
+   end if
 
 end subroutine rad_aer_get_info_by_mode
 
@@ -267,32 +267,32 @@ subroutine rad_aer_get_info_by_bin(list_idx, m_idx, &
    ! number of species in the mode
    if (present(nspec)) then
       nspec = bins%comps(mm)%nspec
-   endif
+   end if
 
    ! bin name
    if (present(bin_name)) then
-      bin_name = bins%names(m_idx)
+      bin_name = bins%names(mm)
    end if
 
    ! name of interstitial number mixing ratio
    if (present(num_name)) then
       num_name = bins%comps(mm)%camname_num_a
-   endif
+   end if
 
    ! name of cloud borne number mixing ratio
    if (present(num_name_cw)) then
       num_name_cw = bins%comps(mm)%camname_num_c
-   endif
+   end if
 
    ! name of interstitial mass mixing ratio
    if (present(mmr_name)) then
       mmr_name = bins%comps(mm)%camname_mass_a
-   endif
+   end if
 
    ! name of cloud borne mass mixing ratio
    if (present(mmr_name_cw)) then
       mmr_name_cw = bins%comps(mm)%camname_mass_c
-   endif
+   end if
 
 end subroutine rad_aer_get_info_by_bin
 
@@ -341,16 +341,16 @@ subroutine rad_aer_get_info_by_bin_spec(list_idx, m_idx, s_idx, &
 
    if (present(spec_type)) then
       spec_type = bins%comps(mm)%type(s_idx)
-   endif
+   end if
    if (present(spec_morph)) then
       spec_morph = bins%comps(mm)%morph(s_idx)
-   endif
+   end if
    if (present(spec_name)) then
       spec_name = bins%comps(mm)%camname_mmr_a(s_idx)
-   endif
+   end if
    if (present(spec_name_cw)) then
       spec_name_cw = bins%comps(mm)%camname_mmr_c(s_idx)
-   endif
+   end if
 
 end subroutine rad_aer_get_info_by_bin_spec
 
@@ -401,17 +401,17 @@ subroutine rad_aer_get_info_by_mode_spec(list_idx, m_idx, s_idx, &
    ! specie type
    if (present(spec_type)) then
       spec_type = modes%comps(mm)%type(s_idx)
-   endif
+   end if
 
    ! interstitial specie name
    if (present(spec_name)) then
       spec_name = modes%comps(mm)%camname_mmr_a(s_idx)
-   endif
+   end if
 
    ! cloud borne specie name
    if (present(spec_name_cw)) then
       spec_name_cw = modes%comps(mm)%camname_mmr_c(s_idx)
-   endif
+   end if
 
 end subroutine rad_aer_get_info_by_mode_spec
 
@@ -444,7 +444,7 @@ subroutine rad_aer_get_info_by_spectype(list_idx, spectype, mode_idx, spec_idx)
 
    ! loop through modes in specified climate/diagnostic list
    found_spectype = .false.
-   do i = 1, nmodes
+   mode_loop: do i = 1, nmodes
 
       ! get index of the mode in the definition object
       m_idx = m_list%idx(i)
@@ -453,18 +453,18 @@ subroutine rad_aer_get_info_by_spectype(list_idx, spectype, mode_idx, spec_idx)
       nspec = modes%comps(m_idx)%nspec
 
       ! loop through species looking for spectype
-      do ispec = 1, nspec
+      spec_loop: do ispec = 1, nspec
 
          if (trim(modes%comps(m_idx)%type(ispec)) == trim(spectype)) then
             if (present(mode_idx)) mode_idx = i
             if (present(spec_idx)) spec_idx = ispec
             found_spectype = .true.
-            exit
+            exit spec_loop
          end if
-      end do
+      end do spec_loop
 
-      if (found_spectype) exit
-   end do
+      if (found_spectype) exit mode_loop
+   end do mode_loop
 
    if (.not. found_spectype) then
       if (present(mode_idx)) mode_idx = -1
@@ -574,7 +574,7 @@ end function rad_aer_get_spec_idx
 
 !================================================================================================
 
-integer function rad_aer_get_idx(list_idx, aer_name)
+function rad_aer_get_idx(list_idx, aer_name) result(aer_idx)
    use string_utils,   only: to_str
    use cam_abortutils, only: endrun
    use radiative_aerosol_definitions, only: N_DIAG, aerlist_t, bulk_aerosol_list
@@ -585,8 +585,11 @@ integer function rad_aer_get_idx(list_idx, aer_name)
    integer,             intent(in) :: list_idx    ! 0 for climate list, 1-N_DIAG for diagnostic lists
    character(len=*),    intent(in) :: aer_name    ! aerosol name (in state or pbuf)
 
+   ! Function result
+   integer :: aer_idx
+
    ! Local variables
-   integer :: i, aer_idx
+   integer :: i
    type(aerlist_t), pointer :: aerlist
    character(len=*), parameter :: subname = "rad_aer_get_idx"
    !-------------------------------------------------------------------------
@@ -595,7 +598,7 @@ integer function rad_aer_get_idx(list_idx, aer_name)
       aerlist => bulk_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of bounds: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    ! Get index in aerosol list for requested name
    aer_idx = -1
@@ -607,8 +610,6 @@ integer function rad_aer_get_idx(list_idx, aer_name)
    end do
 
    if (aer_idx == -1) call endrun(subname//": ERROR - name not found")
-
-   rad_aer_get_idx = aer_idx
 
 end function rad_aer_get_idx
 
@@ -670,7 +671,7 @@ subroutine rad_aer_get_props_by_idx(list_idx, &
       aerlist => bulk_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of range: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    if (aer_idx < 1 .or. aer_idx > aerlist%numaerosols) then
       call endrun(subname//': aer_idx out of range: aer_idx = '// &
@@ -773,7 +774,7 @@ subroutine rad_aer_get_mam_props_by_idx(list_idx, &
       mlist => modal_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of range: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    ! Check for valid mode index
    if (mode_idx < 1  .or.  mode_idx > mlist%nmodes) then
@@ -889,7 +890,7 @@ subroutine rad_aer_get_bin_props_by_idx(list_idx, &
       slist => sectional_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of range: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    ! Check for valid mode index
    if (bin_idx < 1  .or.  bin_idx > slist%nbins) then
@@ -993,7 +994,7 @@ subroutine rad_aer_get_mode_props(list_idx, mode_idx, opticstype, &
       mlist => modal_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of range: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    ! Check for valid mode index
    if (mode_idx < 1  .or.  mode_idx > mlist%nmodes) then
@@ -1050,7 +1051,7 @@ subroutine print_aerosol_lists(aer_list, m_list, s_list)
    do i = 1, aer_list%numaerosols
       write(iulog,*) '  '//trim(aer_list%aer(i)%source)//':'//trim(aer_list%aer(i)%camname)//&
                      ' optics and phys props in :'//trim(aer_list%aer(i)%physprop_file)
-   enddo
+   end do
 
    if (len_trim(m_list%list_id) == 0) then
       write(iulog,*) newline//' modal aerosol list for climate calculations'
@@ -1061,7 +1062,7 @@ subroutine print_aerosol_lists(aer_list, m_list, s_list)
    do i = 1, m_list%nmodes
       idx = m_list%idx(i)
       write(iulog,*) '  '//trim(modes%names(idx))
-   enddo
+   end do
 
    if (len_trim(s_list%list_id) == 0) then
       write(iulog,*) newline//' bin aerosol list for climate calculations'
@@ -1072,7 +1073,7 @@ subroutine print_aerosol_lists(aer_list, m_list, s_list)
    do i = 1, s_list%nbins
       idx = s_list%idx(i)
       write(iulog,*) '  '//trim(bins%names(idx))
-   enddo
+   end do
 
 end subroutine print_aerosol_lists
 
@@ -1238,8 +1239,8 @@ subroutine rad_aer_readnl(nlfile)
    do i = 0, N_DIAG
       if (active_calls(i)) then
          call physprop_accum_unique_files(radcnst_namelist(i)%radname, radcnst_namelist(i)%type)
-      endif
-   enddo
+      end if
+   end do
 
    ! Accumulate physprop files for mode species
    do i = 1, modes%nmodes
@@ -1328,13 +1329,14 @@ end subroutine rad_aer_init
 !------------------------------------------------------------------------
 ! Return the physprop ID for a mode in the modal aerosol list
 !------------------------------------------------------------------------
-integer function rad_aer_mode_physprop_id(list_idx, mode_idx)
+function rad_aer_mode_physprop_id(list_idx, mode_idx) result(physprop_id)
    use string_utils,   only: to_str
    use cam_abortutils, only: endrun
    use radiative_aerosol_definitions, only: N_DIAG, modelist_t, modal_aerosol_list
 
    integer, intent(in) :: list_idx
    integer, intent(in) :: mode_idx
+   integer             :: physprop_id
 
    type(modelist_t), pointer :: mlist
    character(len=*), parameter :: subname = 'rad_aer_mode_physprop_id'
@@ -1343,27 +1345,28 @@ integer function rad_aer_mode_physprop_id(list_idx, mode_idx)
       mlist => modal_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of range: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    if (mode_idx < 1 .or. mode_idx > mlist%nmodes) then
       call endrun(subname//': mode list index out of range: mode_idx = '// &
            to_str(mode_idx)//', nmodes = '//to_str(mlist%nmodes))
    end if
 
-   rad_aer_mode_physprop_id = mlist%idx_props(mode_idx)
+   physprop_id = mlist%idx_props(mode_idx)
 
 end function rad_aer_mode_physprop_id
 
 !------------------------------------------------------------------------
 ! Return the physprop ID for an aerosol in the bulk aerosol list
 !------------------------------------------------------------------------
-integer function rad_aer_bulk_physprop_id(list_idx, aer_idx)
+function rad_aer_bulk_physprop_id(list_idx, aer_idx) result(physprop_id)
    use string_utils,   only: to_str
    use cam_abortutils, only: endrun
    use radiative_aerosol_definitions, only: N_DIAG, aerlist_t, bulk_aerosol_list
 
    integer, intent(in) :: list_idx
    integer, intent(in) :: aer_idx
+   integer             :: physprop_id
 
    type(aerlist_t), pointer :: aerlist
    character(len=*), parameter :: subname = 'rad_aer_bulk_physprop_id'
@@ -1372,27 +1375,28 @@ integer function rad_aer_bulk_physprop_id(list_idx, aer_idx)
       aerlist => bulk_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of range: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    if (aer_idx < 1 .or. aer_idx > aerlist%numaerosols) then
       call endrun(subname//': aer_idx out of range: aer_idx = '// &
            to_str(aer_idx)//', list_idx = '//to_str(list_idx))
    end if
 
-   rad_aer_bulk_physprop_id = aerlist%aer(aer_idx)%physprop_id
+   physprop_id = aerlist%aer(aer_idx)%physprop_id
 
 end function rad_aer_bulk_physprop_id
 
 !------------------------------------------------------------------------
 ! Return the physprop ID for a bin in the sectional (CARMA) aerosol list
 !------------------------------------------------------------------------
-integer function rad_aer_bin_physprop_id(list_idx, bin_idx)
+function rad_aer_bin_physprop_id(list_idx, bin_idx) result(physprop_id)
    use string_utils,   only: to_str
    use cam_abortutils, only: endrun
    use radiative_aerosol_definitions, only: N_DIAG, binlist_t, sectional_aerosol_list
 
    integer, intent(in) :: list_idx
    integer, intent(in) :: bin_idx
+   integer             :: physprop_id
 
    type(binlist_t), pointer :: slist
    character(len=*), parameter :: subname = 'rad_aer_bin_physprop_id'
@@ -1401,14 +1405,14 @@ integer function rad_aer_bin_physprop_id(list_idx, bin_idx)
       slist => sectional_aerosol_list(list_idx)
    else
       call endrun(subname//': list_idx out of range: list_idx = '//to_str(list_idx))
-   endif
+   end if
 
    if (bin_idx < 1 .or. bin_idx > slist%nbins) then
       call endrun(subname//': bin list index out of range: bin_idx = '// &
            to_str(bin_idx)//', nbins = '//to_str(slist%nbins))
    end if
 
-   rad_aer_bin_physprop_id = slist%idx_props(bin_idx)
+   physprop_id = slist%idx_props(bin_idx)
 
 end function rad_aer_bin_physprop_id
 

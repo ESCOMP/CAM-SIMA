@@ -30,6 +30,13 @@
   type = real
   kind = kind_phys
   intent = in
+[ slp_pairs ]
+  standard_name = air_pressure_at_sea_level_per_band_pair
+  units = Pa
+  dimensions = (horizontal_loop_extent, band_number, band_number)
+  type = real
+  kind = kind_phys
+  intent = in
 [ timestep ]
   standard_name = timestep_for_physics
   long_name = time step
