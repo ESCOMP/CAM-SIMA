@@ -117,7 +117,6 @@ contains
       ! Local variables
       integer                          :: dims(2)
       integer                          :: grid_decomp
-      integer                          :: field_shape(2)
       integer                          :: constituent_idx
       integer                          :: nonadvected_idx
       logical                          :: advected
@@ -131,9 +130,8 @@ contains
       dims(1) = columns_on_task
       dims(2) = pver
       ! Write required restart variables to the restart file
-      field_shape(1) = num_global_phys_cols
-      field_shape(2) = size(phys_state%theta, 2)
-      call cam_grid_write_dist_array(file, grid_decomp, [dims(1),dims(2)], field_shape, phys_state%theta, theta_desc)
+      call cam_grid_write_dist_array(file, grid_decomp, [dims(1),dims(2)], [num_global_phys_cols, size(phys_state%theta, 2)], phys_state%theta, &
+          theta_desc)
       const_props => cam_model_const_properties()
 
 
@@ -142,14 +140,12 @@ contains
       if (.not. allocated(cnst_desc)) then
          return
       end if
-      field_shape(1) = num_global_phys_cols
-      field_shape(2) = pver
       nonadvected_idx = 1
       field_data_ptr => cam_constituents_array()
       do constituent_idx = 1, num_constituents
          call const_props(constituent_idx)%is_advected(advected)
          if (.not. advected) then
-            call cam_grid_write_dist_array(file, grid_decomp, [dims(1), dims(2)], field_shape, field_data_ptr(:,:,constituent_idx), &
+            call cam_grid_write_dist_array(file, grid_decomp, [dims(1), dims(2)], [num_global_phys_cols, pver], field_data_ptr(:,:,constituent_idx), &
                 cnst_desc(nonadvected_idx))
             nonadvected_idx = nonadvected_idx + 1
          end if
