@@ -1,7 +1,7 @@
 ! Utility functions in support of PIO io interface
 module cam_pio_utils
 
-   use shr_kind_mod, only: r4=>shr_kind_r4, r8=>shr_kind_r8
+   use shr_kind_mod, only: i8=>shr_kind_i8, r4=>shr_kind_r4, r8=>shr_kind_r8
    use shr_sys_mod,  only: shr_sys_flush
    use cam_logfile,  only: iulog, debug_output, DEBUGOUT_NONE, DEBUGOUT_INFO
    use perf_mod,     only: t_startf, t_stopf
@@ -444,10 +444,10 @@ CONTAINS
    end subroutine cam_pio_find_var_single
 
    !===========================================================================
-   subroutine cam_pio_find_var_array(ncid, var_names, found_name, varid, found)
+   subroutine cam_pio_find_var_array(ncid, var_names, found_name, varid, found, horiz_dim_len)
       use pio,           only: file_desc_t, var_desc_t
-      use pio,           only: PIO_inq_varid, PIO_NOERR
-      use pio,           only: PIO_seterrorhandling, PIO_BCAST_ERROR
+      use pio,           only: PIO_inq_varid, PIO_NOERR, PIO_MAX_VAR_DIMS
+      use pio,           only: PIO_MAX_NAME, PIO_seterrorhandling, PIO_BCAST_ERROR
 
       ! Find a dimension on <file> from the list in <dim_names>
       ! Return the first dimension found in <found_name> along with its
@@ -461,12 +461,18 @@ CONTAINS
       character(len=*),  intent(out)   :: found_name
       type(var_desc_t),  intent(out)   :: varid
       logical,           intent(out)   :: found
+      integer, optional, intent(in)    :: horiz_dim_len ! Required horizontal grid size
 
       ! Local variables
       integer                          :: ret     ! PIO return value
       integer                          :: err_handling
       integer                          :: index
       integer                          :: num_vars
+      integer                          :: ndims
+      integer                          :: ndims_check
+      integer                          :: dimids(PIO_MAX_VAR_DIMS)
+      integer                          :: dimlens(PIO_MAX_VAR_DIMS)
+      character(len=PIO_MAX_NAME)      :: dimnames(PIO_MAX_VAR_DIMS)
 
       ! We will handle errors for this routine
       call PIO_seterrorhandling(ncid, PIO_BCAST_ERROR, oldmethod=err_handling)
@@ -476,6 +482,31 @@ CONTAINS
       do index = 1, num_vars
          ret = PIO_inq_varid(ncid, trim(var_names(index)), varid)
          found = (ret == PIO_NOERR)
+         if (found .and. present(horiz_dim_len)) then
+            ! Reject variables on a different grid (e.g. dynamics vs physics columns).
+            ! Any non-time dimension may match (vertical can precede horizontal),
+            ! or the leading two dimensions' product for structured (lon, lat) grids.
+            call cam_pio_var_info(ncid, varid, ndims, dimids, dimlens,        &
+                 dimnames=dimnames, varname=var_names(index))
+            ndims_check = ndims
+            if (ndims_check > 0) then
+               if (trim(dimnames(ndims_check)) == 'time') then
+                  ndims_check = ndims_check - 1
+               end if
+            end if
+            found = any(dimlens(1:ndims_check) == horiz_dim_len)
+            if ((.not. found) .and. (ndims_check >= 2)) then
+               found = (int(dimlens(1), i8) * int(dimlens(2), i8) ==          &
+                    int(horiz_dim_len, i8))
+            end if
+            if ((.not. found) .and. masterproc) then
+               write(iulog, '(4a,i0,a,*(1x,i0))') 'cam_pio_find_var: ',       &
+                    trim(var_names(index)), ' is on the file but not on the', &
+                    ' requested grid; treating as absent (requested'//        &
+                    ' horizontal size = ', horiz_dim_len,                     &
+                    '); file dimension sizes:', dimlens(1:ndims)
+            end if
+         end if
          if (found) then
             found_name = var_names(index)
             exit

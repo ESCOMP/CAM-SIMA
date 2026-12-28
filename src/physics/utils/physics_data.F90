@@ -181,6 +181,7 @@ contains
       use spmd_utils,           only: masterproc
       use string_utils,         only: stringify
       use cam_pio_utils,        only: cam_pio_find_var
+      use physics_grid,         only: num_global_phys_cols
       use cam_abortutils,       only: endrun
       use cam_logfile,          only: iulog
       use cam_logfile,          only: debug_output
@@ -222,9 +223,11 @@ contains
       end if
 
       var_found_local = .false.
-      call cam_pio_find_var(file, var_names, found_name, vardesc, var_found_local)
+      call cam_pio_find_var(file, var_names, found_name, vardesc, var_found_local, &
+           horiz_dim_len=num_global_phys_cols)
       if (.not. var_found_local) then
-          call cam_pio_find_var(file, [std_name], found_name, vardesc, var_found_local)
+          call cam_pio_find_var(file, [std_name], found_name, vardesc, var_found_local, &
+               horiz_dim_len=num_global_phys_cols)
       end if
 
       if (var_found_local) then
@@ -271,6 +274,7 @@ contains
       use spmd_utils,           only: masterproc
       use string_utils,         only: stringify
       use cam_pio_utils,        only: cam_pio_find_var
+      use physics_grid,         only: num_global_phys_cols
       use cam_abortutils,       only: endrun
       use cam_logfile,          only: iulog
       use cam_logfile,          only: debug_output
@@ -315,10 +319,12 @@ contains
       end if
 
       var_found_local = .false.
-      call cam_pio_find_var(file, var_names, found_name, vardesc, var_found_local)
+      call cam_pio_find_var(file, var_names, found_name, vardesc, var_found_local, &
+           horiz_dim_len=num_global_phys_cols)
 
       if (.not. var_found_local) then
-         call cam_pio_find_var(file, [std_name], found_name, vardesc, var_found_local)
+         call cam_pio_find_var(file, [std_name], found_name, vardesc, var_found_local, &
+              horiz_dim_len=num_global_phys_cols)
       end if
 
       if (var_found_local) then
@@ -373,6 +379,7 @@ contains
       use spmd_utils,           only: masterproc
       use string_utils,         only: stringify
       use cam_pio_utils,        only: cam_pio_find_var
+      use physics_grid,         only: num_global_phys_cols
       use cam_abortutils,       only: endrun
       use cam_logfile,          only: iulog
       use cam_logfile,          only: debug_output
@@ -417,10 +424,12 @@ contains
       end if
 
       var_found_local = .false.
-      call cam_pio_find_var(file, var_names, found_name, vardesc, var_found_local)
+      call cam_pio_find_var(file, var_names, found_name, vardesc, var_found_local, &
+           horiz_dim_len=num_global_phys_cols)
 
       if (.not. var_found_local) then
-         call cam_pio_find_var(file, [std_name], found_name, vardesc, var_found_local)
+         call cam_pio_find_var(file, [std_name], found_name, vardesc, var_found_local, &
+              horiz_dim_len=num_global_phys_cols)
       end if
 
       if (var_found_local) then
@@ -661,6 +670,7 @@ contains
       ! retry with that prefix stripped.
       use pio,           only: file_desc_t, var_desc_t
       use cam_pio_utils, only: cam_pio_find_var
+      use physics_grid,  only: num_global_phys_cols
 
       ! Dummy arguments
       type(file_desc_t), intent(inout) :: file        ! Parallel I/O (PIO) file type
@@ -672,12 +682,12 @@ contains
 
       var_found = .false.
       call cam_pio_find_var(file, constituent_dim_file_var_names(base_name, cname), &
-           found_name, vardesc, var_found)
+           found_name, vardesc, var_found, horiz_dim_len=num_global_phys_cols)
 
       if (.not. var_found .and. len_trim(cname) > 5) then
          if (cname(1:5) == 'cnst_') then
             call cam_pio_find_var(file, constituent_dim_file_var_names(base_name, cname(6:)), &
-                 found_name, vardesc, var_found)
+                 found_name, vardesc, var_found, horiz_dim_len=num_global_phys_cols)
          end if
       end if
 
@@ -913,6 +923,7 @@ contains
       use pio,                  only: file_desc_t, var_desc_t
       use spmd_utils,           only: masterproc
       use cam_pio_utils,        only: cam_pio_find_var
+      use physics_grid,         only: num_global_phys_cols
       use cam_abortutils,       only: endrun, check_allocate
       use cam_logfile,          only: iulog
       use cam_field_read,       only: cam_read_field
@@ -962,7 +973,8 @@ contains
             write(file_var_name, '(a,i0)') trim(base_var_names(base_idx)), slice_idx
 
             var_found = .false.
-            call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found)
+            call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found, &
+                 horiz_dim_len=num_global_phys_cols)
 
             if(var_found) then
                exit base_idx_loop
@@ -986,7 +998,8 @@ contains
          write(file_var_name, '(a,i0)') trim(base_var_names(base_idx)), slice_idx
 
          var_found = .false.
-         call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found)
+         call cam_pio_find_var(file, [file_var_name], found_name, vardesc, var_found, &
+              horiz_dim_len=num_global_phys_cols)
 
          if (var_found) then
             if (masterproc) then
