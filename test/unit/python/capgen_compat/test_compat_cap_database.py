@@ -1,9 +1,26 @@
 """Tests for ``capgen_compat._cap_database.CapDatabase``."""
 
+import os
+import sys
 import unittest
 
+_CAM_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir,
+                                         os.pardir, os.pardir, os.pardir))
+_COMPAT_DIR = os.path.join(_CAM_ROOT, "cime_config", "capgen_compat")
+_CCPP_DIR = os.path.join(_CAM_ROOT, "ccpp_framework", "capgen")
+
+# Add capgen compat layer FIRST so the flat-module shims win over
+# any same-name modules that might live elsewhere on the path.
+if _COMPAT_DIR not in sys.path:
+    sys.path.insert(0, _COMPAT_DIR)
+# Add capgen itself so the compat shims' internal imports resolve.
+if _CCPP_DIR not in sys.path:
+    sys.path.append(_CCPP_DIR)
+
+# pylint: disable=wrong-import-position
+
 from _cap_database import CapDatabase, _PHASE_ALIAS
-from compat_test_var_wrapper import _StubHostEntry, _StubResolvedArg
+from test_compat_var_wrapper import _StubHostEntry, _StubResolvedArg
 
 
 class _StubResolvedCall:
@@ -129,9 +146,8 @@ class TestCallListDimensionVariables(unittest.TestCase):
                 for w in db.call_list('run').variable_list()}
 
     def _registry_entry(self, standard_name):
-        # ptype == 'module' requires the module name to be registered as
-        # a registry-generated table (the capgen_compat:original_type
-        # marker path).
+        # Mark 'physics_types' as a registry-generated (type = module)
+        # table so the wrapper reports ptype == 'module'.
         from metadata_table import MODULE_ORIGIN_TABLE_NAMES
         MODULE_ORIGIN_TABLE_NAMES.add('physics_types')
         self.addCleanup(MODULE_ORIGIN_TABLE_NAMES.discard, 'physics_types')

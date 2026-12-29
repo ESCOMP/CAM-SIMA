@@ -174,11 +174,10 @@ class _VarWrapper:
         #   (the host's subroutine call supplies them) via
         #   ``ptype == 'host'``.
         #
-        # The distinction is recovered from the
-        # ``capgen_compat:original_type = module`` marker that
-        # ``generate_registry_data.py`` writes alongside the rewritten
-        # ``type = host`` line; metadata_table.py records the table
-        # names in ``MODULE_ORIGIN_TABLE_NAMES``.
+        # ``generate_registry_data.py`` still writes ``type = module``.
+        # The ``metadata_table.py`` shim rewrites that to
+        # ``type = host`` before capgen parses the file, and records
+        # the table name in ``MODULE_ORIGIN_TABLE_NAMES``.
         if entry.module_name is None:
             ptype = 'API'
         else:

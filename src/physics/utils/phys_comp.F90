@@ -410,9 +410,19 @@ CONTAINS
    end subroutine phys_timestep_final
 
    subroutine phys_final()
+      use cam_ccpp_cap,   only: ccpp_physics_final
       use cam_ccpp_cap,   only: ccpp_final
       use cam_abortutils, only: endrun
 
+      ! Run the CCPP "final" phase of every scheme in the suite:
+      call ccpp_physics_final(suite_name=phys_suite_name, &
+            group_name='all', col_start=1, col_end=columns_on_task, &
+            nphys_threads=1, errmsg=errmsg, errcode=errcode)
+      if (errcode /= 0) then
+         call endrun('ccpp_physics_final: '//trim(errmsg))
+      end if
+
+      ! Tear down the CCPP framework state for the suite:
       call ccpp_final(suite_name=phys_suite_name, errmsg=errmsg, errcode=errcode)
       if (errcode /= 0) then
          call endrun('ccpp_final: '//trim(errmsg))

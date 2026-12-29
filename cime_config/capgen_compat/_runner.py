@@ -182,9 +182,8 @@ def capgen(run_env, return_db: bool = False):
     cn_kwargs['return_state'] = True
     cn_kwargs['logger'] = logger
 
-    # Pre-scan every host/scheme .meta file for the
-    # ``# capgen_compat:original_type = module`` marker so
-    # ``MODULE_ORIGIN_TABLE_NAMES`` is populated before
+    # Pre-scan every host/scheme .meta file for ``type = module``
+    # tables so ``MODULE_ORIGIN_TABLE_NAMES`` is populated before
     # capgen's internal parse runs.  ``_VarWrapper.from_host_entry``
     # consults that set to decide ``source.ptype``.  Without the
     # pre-scan, registry-generated module vars get tagged

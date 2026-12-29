@@ -1,19 +1,13 @@
 ########################################################################
-# Required CCPP control variables for capgen.
+# Required CCPP control variables for capgen
+# (enforced by _validate_required_control_vars).
 #
-# Control variables are *framework-injected* at scheme call sites --
-# they have no backing Fortran module.  The host's driver code creates
-# the values and passes them as arguments to ccpp_register, ccpp_init,
-# ccpp_physics_register / _init / _timestep_init / _run /
-# _timestep_final / _final.  Capgen's static API generator uses the
-# local_name in each [ name ] block as the dummy argument name in the
-# generated public-entry-point signatures.
+# Unlike standard variables, these have no backing Fortran module.
+# The host driver passes them directly to the CCPP entry points
+# (ccpp_register, ccpp_init, ccpp_physics_*). Capgen uses each block's
+# local_name as the dummy argument name in the generated API signatures.
 #
-# Every host must declare these eight standard names in a control
-# table.  Capgen's _validate_required_control_vars enforces the
-# list.  Local names below match the conventions used elsewhere in
-# CAM-SIMA's host driver code; rename here if the driver uses a
-# different spelling.
+# Local names below match CAM-SIMA's host driver conventions.
 ########################################################################
 [ccpp-table-properties]
   name = ccpp_control_vars

@@ -1093,19 +1093,7 @@ class VarDict(OrderedDict):
         return self.values()
 
     def write_metadata(self, outfile):
-        """Write out the variables in this dictionary as CCPP metadata.
-
-        The ``type =`` attribute uses CAM-SIMA's original-capgen
-        vocabulary (``host`` / ``module`` / ``ddt``).  The
-        capgen_compat layer's ``metadata_table`` shim rewrites
-        ``type = module`` to ``type = host`` at parse time so
-        capgen's stricter parser accepts the file, and records the
-        affected table names in ``MODULE_ORIGIN_TABLE_NAMES`` so the
-        ``_VarWrapper`` can preserve original capgen's
-        ``source.ptype = 'module'`` classification -- which
-        ``write_init_files.py`` needs to decide which variables to
-        allocate and initialise.
-        """
+        """Write out the variables in this dictionary as CCPP metadata"""
         outfile.write('[ccpp-table-properties]\n')
         outfile.write(f'  name = {self.name}\n')
         outfile.write(f'  type = {self.module_type}\n')
