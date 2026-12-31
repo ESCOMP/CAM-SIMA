@@ -24,9 +24,22 @@ import glob
 _CIME_CONFIG_DIR = os.path.dirname(os.path.abspath(__file__))
 _CAM_ROOT_DIR = os.path.dirname(_CIME_CONFIG_DIR)
 _REG_GEN_DIR = os.path.abspath(os.path.join(_CAM_ROOT_DIR, "src", "data"))
-_CCPP_FRAMEWORK_DIR = os.path.join(_CAM_ROOT_DIR, "ccpp_framework", "scripts")
-# Add CCPP-framework path to python path:
+# capgen compatibility layer: holds the flat ``ccpp_capgen`` /
+# ``parse_tools`` / ``metadata_table`` / ``framework_env`` /
+# ``ccpp_state_machine`` / ``fortran_tools`` shims that adapt
+# capgen to CAM-SIMA's original-capgen import surface.  See
+# cime_config/capgen_compat/README.md for the contract and removal
+# procedure.
+_CCPP_FRAMEWORK_DIR = os.path.join(_CIME_CONFIG_DIR, "capgen_compat")
+# capgen itself (the canonical CCPP code generator) lives under
+# ccpp_framework/capgen as a fleximod-pinned external.  The compat
+# shims import ``ccpp_capgen`` and ``metadata.parse_tools`` from
+# here.
+_CCPP_CAPGEN_DIR = os.path.join(_CAM_ROOT_DIR, "ccpp_framework",
+                                "capgen")
+# Add CCPP-framework paths to python path:
 sys.path.append(_CCPP_FRAMEWORK_DIR)
+sys.path.append(_CCPP_CAPGEN_DIR)
 # Add registry generator path to python path:
 sys.path.append(_REG_GEN_DIR)
 
@@ -62,6 +75,7 @@ except ImportError as ierr:
 #pylint: enable=wrong-import-position
 # Cleanup python path
 sys.path.remove(_CCPP_FRAMEWORK_DIR)
+sys.path.remove(_CCPP_CAPGEN_DIR)
 sys.path.remove(_REG_GEN_DIR)
 
 # Acquire python logger:
@@ -472,6 +486,7 @@ def generate_registry(data_search, build_cache, atm_root, bldroot,
         # created by the registry generator:
         reg_file_paths = list(dict.fromkeys(
             x.file_path for x in reg_file_list if x.file_path))
+
         build_cache.update_registry(gen_reg_file, registry_files, dycore,
                                     reg_file_paths, ic_names, registry_constituents, restart_vars, vars_init_value)
     else:
@@ -571,6 +586,13 @@ def generate_physics_suites(build_cache, preproc_defs, host_name,
 
     # Add in files generated from the registry:
     host_files.extend(reg_files)
+
+    # Required CCPP control variables
+    _control_vars_meta = os.path.join(
+        atm_root, "src", "data", "ccpp_control_vars.meta")
+    if os.path.isfile(_control_vars_meta):
+        host_files.append(_control_vars_meta)
+    # end if
 
     # Convert preproc defs to string:
     if preproc_defs:
