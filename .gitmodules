@@ -25,8 +25,8 @@
         fxDONOTUSEurl = https://gitlab.inria.fr/scotch/scotch.git
 [submodule "ncar-physics"]
         path          = src/physics/ncar_ccpp
-        url           = https://github.com/nusbaume/atmospheric_physics
-        fxtag         = f4fadac7bfc919171915db5f62ef7ce66b735475
+        url           = https://github.com/ESCOMP/atmospheric_physics
+        fxtag         = atmos_phys0_36_000
         fxrequired    = AlwaysRequired
         fxDONOTUSEurl = https://github.com/ESCOMP/atmospheric_physics
 [submodule "rrtmgp-data"]
