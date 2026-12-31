@@ -124,7 +124,7 @@ def write_init_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
     # Find all unique dimensions
     for _, value in required_vars.items():
         for dimension in value['dims']:
-            dim_name = dimension.split(':')[1]
+            dim_name = dimension.split(':')[-1]
             if dim_name not in dimensions_dict and dim_name not in excluded_dims:
                 var = host_dict.find_variable(dim_name)
                 dimensions_dict[dim_name] = {'local_name': var.get_prop_value('local_name'), 'index': -1, 'size':'', 'import': var.get_prop_value('local_name')}
@@ -139,7 +139,7 @@ def write_init_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
     # end for
     for _, value in constituent_dimmed_vars.items():
         for dimension in value['dims']:
-            dim_name = dimension.split(':')[1]
+            dim_name = dimension.split(':')[-1]
             if dim_name not in dimensions_dict and dim_name not in excluded_dims and dim_name != 'number_of_ccpp_constituents':
                 var = host_dict.find_variable(dim_name)
                 dimensions_dict[dim_name] = {'local_name': var.get_prop_value('local_name'), 'index': -1, 'size':'', 'import': var.get_prop_value('local_name')}
@@ -155,7 +155,7 @@ def write_init_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
 
     static_use_stmts = [["pio", ["file_desc_t", "pio_double"]],
                  ["cam_pio_utils", ["cam_pio_def_dim", "cam_pio_def_var"]],
-                 ["cam_ccpp_cap", ["cam_model_const_properties", "cam_constituents_array"]],
+                 ["cam_ccpp_cap", ["ccpp_model_const_properties", "ccpp_constituents_array"]],
                  ["physics_grid", ["num_global_phys_cols"]],
                  ["ccpp_constituent_prop_mod", ["ccpp_constituent_prop_ptr_t"]],
                  ["cam_constituents", ["num_constituents", "num_advected"]]]
@@ -206,7 +206,7 @@ def write_init_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
     for key, value in required_vars.items():
         hdimids = []
         for dimension in value['dims']:
-            dimname = dimension.split(':')[1]
+            dimname = dimension.split(':')[-1]
             if dimensions_dict[dimname]['index'] < 0:
                 outfile.comment(f"Define potentially new dimension '{dimname}'", 2)
                 if dimname == 'vertical_interface_dimension':
@@ -233,7 +233,7 @@ def write_init_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
         outfile.blank_line()
     # end for
 
-    outfile.write("const_props => cam_model_const_properties()", 2)
+    outfile.write("const_props => ccpp_model_const_properties()", 2)
     outfile.blank_line()
 
     # Handle constituent-dimensioned variables
@@ -241,7 +241,7 @@ def write_init_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
         for key, value in constituent_dimmed_vars.items():
             hdimids = []
             for dimension in value['dims']:
-                dimname = dimension.split(':')[1]
+                dimname = dimension.split(':')[-1]
                 if dimname != 'number_of_ccpp_constituents':
                     if dimensions_dict[dimname]['index'] < 0:
                         outfile.comment(f"Define potentially new dimension '{dimname}'", 2)
@@ -323,7 +323,7 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
     outfile.write("subroutine write_restart_physics(file, grid_id, errmsg, errflg)", 1)
 
     use_stmts = [["pio", ["file_desc_t"]],
-                 ["cam_ccpp_cap", ["cam_model_const_properties","cam_constituents_array"]],
+                 ["cam_ccpp_cap", ["ccpp_model_const_properties","ccpp_constituents_array"]],
                  ["ccpp_kinds", ["kind_phys"]],
                  ["ccpp_constituent_prop_mod", ["ccpp_constituent_prop_ptr_t"]],
                  ["physics_grid", ["num_global_phys_cols"]],
@@ -373,7 +373,7 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
         elif len(value["dims"]) > 1:
             dimstr = '['
             for index, dim in enumerate(value["dims"]):
-                dimstr = f"{dimstr}dims({dimensions_dict[dim.split(':')[1]]['index']}),"
+                dimstr = f"{dimstr}dims({dimensions_dict[dim.split(':')[-1]]['index']}),"
                 if 'horizontal_dimension' in dim:
                     outfile.write("field_shape(1) = num_global_phys_cols", 2)
                 else:
@@ -384,7 +384,7 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
         # end if
     # end for
 
-    outfile.write("const_props => cam_model_const_properties()", 2)
+    outfile.write("const_props => ccpp_model_const_properties()", 2)
     outfile.blank_line()
 
     # Handle constituent-dimensioned variables
@@ -409,7 +409,7 @@ def write_write_restart_physics(outfile, required_vars, constituent_dimmed_vars,
     outfile.write("field_shape(1) = num_global_phys_cols", 2)
     outfile.write("field_shape(2) = pver", 2)
     outfile.write("nonadvected_idx = 1", 2)
-    outfile.write("field_data_ptr => cam_constituents_array()", 2)
+    outfile.write("field_data_ptr => ccpp_constituents_array()", 2)
     outfile.write("do constituent_idx = 1, num_constituents", 2)
     outfile.write("call const_props(constituent_idx)%is_advected(advected)", 3)
     outfile.write("if (.not. advected) then", 3)
@@ -428,7 +428,7 @@ def write_read_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
     outfile.write("subroutine read_restart_physics(file)", 1)
 
     use_stmts = [["pio", ["file_desc_t"]],
-                 ["cam_ccpp_cap", ["cam_model_const_properties","cam_constituents_array"]],
+                 ["cam_ccpp_cap", ["ccpp_model_const_properties","ccpp_constituents_array"]],
                  ["ccpp_kinds", ["kind_phys"]],
                  ["physics_data", ["read_field"]],
                  ["ccpp_constituent_prop_mod", ["ccpp_constituent_prop_ptr_t"]]]
@@ -471,7 +471,7 @@ def write_read_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
         # end if
     # end for
 
-    outfile.write("const_props => cam_model_const_properties()", 2)
+    outfile.write("const_props => ccpp_model_const_properties()", 2)
     outfile.blank_line()
 
     # Handle constituent-dimensioned variables (mirrors restart_physics_write)
@@ -488,7 +488,7 @@ def write_read_restart_physics(outfile, required_vars, constituent_dimmed_vars, 
 
     # Handle non-advected constituent variables (mirrors restart_physics_write)
     outfile.comment("Handling for non-advected constituent vars (advected constituents handled by dynamics restart)", 2)
-    outfile.write("field_data_ptr => cam_constituents_array()", 2)
+    outfile.write("field_data_ptr => ccpp_constituents_array()", 2)
     outfile.write("do constituent_idx = 1, size(const_props)", 2)
     outfile.write("call const_props(constituent_idx)%is_advected(advected)", 3)
     outfile.write("if (.not. advected) then", 3)
@@ -525,7 +525,7 @@ def gather_required_restart_variables(all_req_vars, restart_vars, host_dict):
             diagnostic_name = restart_vars[stdname]
             used_vars.add(used_var)
             dimensions = required_var.get_dimensions()
-            if 'ccpp_constant_one:number_of_ccpp_constituents' in dimensions:
+            if 'number_of_ccpp_constituents' in [dim.split(':')[-1] for dim in dimensions]:
                 required_constituent_dimensioned_vars[local_name] = {'diag_name': diagnostic_name, 'dims': dimensions, 'stdname': stdname}
             else:
                 required_restart_vars[local_name] = {'diag_name': diagnostic_name, 'dims': dimensions, 'stdname': stdname}
