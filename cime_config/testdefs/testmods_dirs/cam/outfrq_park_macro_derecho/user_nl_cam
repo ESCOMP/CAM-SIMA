@@ -1,0 +1,46 @@
+! these are FHIST_C5 snapshots.
+ncdata = '/glade/campaign/cesm/amwg/soft_eng/sima_baselines/cam_sima_test_snapshots/cam6_4_229_ne3pg3_fhist_c5_park_macrophys_snapshot_derecho_gnu_before_c20261214.nc'
+ncdata_check = '/glade/campaign/cesm/amwg/soft_eng/sima_baselines/cam_sima_test_snapshots/cam6_4_229_ne3pg3_fhist_c5_park_macrophys_snapshot_derecho_gnu_after_c20261214.nc'
+
+! tolerances for testing
+ncdata_check_err = .true.
+min_difference = 4e-15
+
+! cam5 vertical levels.
+pver = 30
+
+! cam5 cloud-fraction tunables (default from FHIST_C5)
+ cldfrc2m_do_avg_aist_algs      = .false.
+ cldfrc2m_do_subgrid_growth     = .false.
+ cldfrc2m_qist_max              = 5.e-3
+ cldfrc2m_qist_min              = 1.e-7
+ cldfrc2m_rhmaxi                = 1.1D0
+ cldfrc2m_rhmaxis               = 1.1D0
+ cldfrc2m_rhmini                = 0.80D0
+ cldfrc2m_rhminis               = 1.0D0
+ cldfrc_dp1                     = 0.10D0
+ cldfrc_dp2                     = 500.0D0
+ cldfrc_freeze_dry              = .true.
+ cldfrc_ice                     = .true.
+ cldfrc_icecrit                 = 0.93D0
+ cldfrc_iceopt                  = 5
+ cldfrc_premib                  = 700.0D2
+ cldfrc_premit                  = 40000.0D0
+ cldfrc_rhminh                  = 0.800D0
+ cldfrc_rhminl                  = 0.8975D0
+ cldfrc_rhminl_adj_land         = 0.100D0
+ cldfrc_sh1                     = 0.04D0
+ cldfrc_sh2                     = 500.0D0
+ cldfrc_inversion_cld_off       = .true.
+
+! history output
+hist_output_frequency;h1: 1*nsteps
+hist_max_frames;h1: 1
+hist_add_inst_fields;h1:DPDLFLIQ,DPDLFICE,SHDLFLIQ,SHDLFICE,DPDLFT,SHDLFT
+hist_add_inst_fields;h1:MACPDT,MACPDQ,MACPDLIQ,MACPDICE
+hist_add_inst_fields;h1:CLDVAPADJ,CLDLIQADJ,CLDICEADJ
+hist_add_inst_fields;h1:CLDLIQDET,CLDICEDET,CLDLIQLIM,CLDICELIM
+hist_add_inst_fields;h1:AST,LIQCLDF,ICECLDF,QLST,QIST,CMELIQ
+hist_add_inst_fields;h1:RHMIN_LIQ,RHMIN_ICE
+hist_add_inst_fields;h1:CLDST,SH_CLD,DP_CLD,CONCLD
+hist_precision;h1: REAL64
