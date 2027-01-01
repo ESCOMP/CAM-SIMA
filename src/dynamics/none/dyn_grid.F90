@@ -183,7 +183,7 @@ contains
                     "dimension, '", trim(lon_dim_name), "'"
                call endrun(errormsg)
             end if ! No else needed, everything is fine
-         else if (index(lat_dim_name, 'ncol') <= 0) then
+         else if (trim(lon_dim_name) /= trim(lat_dim_name)) then
             write(errormsg, '(8a)') subname, ': Longitude variable ',         &
                  "dimension, '", trim(lon_dim_name), "', does not match ",    &
                  "latitude, '", trim(lat_dim_name), "'"

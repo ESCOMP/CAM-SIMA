@@ -56,7 +56,7 @@ CONTAINS
 
          ! If the optional fortran allocate error message is passed in, include it in the abort message
          if(present(errmsg)) then
-            write(abort_msg, '(a)') trim(abort_msg) // new_line('a') // "Allocation failed with: " // adjustl(trim(errmsg))
+            abort_msg = trim(abort_msg) // new_line('a') // "Allocation failed with: " // adjustl(trim(errmsg))
          endif
 
          ! End the simulation
@@ -73,6 +73,7 @@ CONTAINS
       type(open_file_pointer), pointer :: of_ptr
       type(open_file_pointer), pointer :: of_new
       integer                          :: ierr
+      character(len=max_chars)         :: errmsg
       character(len=*),  parameter     :: subname = 'cam_register_open_file'
 
       nullify(of_new)
@@ -89,9 +90,9 @@ CONTAINS
          ! Reuse pooled structure and point to the next pool entry
          of_new => open_files_pool
          open_files_pool => open_files_pool%next
-         allocate(of_new%file_desc, stat=ierr)
+         allocate(of_new%file_desc, stat=ierr, errmsg=errmsg)
          call check_allocate(ierr, subname, 'of_file%file_desc', file=__FILE__, &
-             line=__LINE__)
+             line=__LINE__, errmsg=errmsg)
          of_new%file_desc = file
          of_new%file_name = file_name
          nullify(of_new%next)
@@ -150,6 +151,10 @@ CONTAINS
             else
                open_files_head => of_ptr%next
             end if
+            ! Keep the tail valid when the last node of the list is removed
+            if (associated(open_files_tail, of_ptr)) then
+               open_files_tail => of_prev
+            end if
             ! Log closure?
             ! Note, no masterproc control because this could be any PE
             if (len_trim(log_shutdown) > 0) then
@@ -187,14 +192,21 @@ CONTAINS
       integer,          optional, intent(in) :: line
       ! Local variables
       character(len=max_chars)               :: abort_msg
+      character(len=16)                      :: line_str
+
+      ! Build the message by assignment, which truncates an overlong message.
+      ! An internal write that overflows abort_msg is an I/O error that hides the message.
+      if (present(line)) then
+         write(line_str, '(i0)') line
+      end if
       if (present(file) .and. present(line)) then
-         write(abort_msg, '(4a,i0)') trim(message),' at ',trim(file),':',line
+         abort_msg = trim(message)//' at '//trim(file)//':'//trim(line_str)
       else if (present(file)) then
-         write(abort_msg, '(3a)') trim(message),' at ',trim(file)
+         abort_msg = trim(message)//' at '//trim(file)
       else if (present(line)) then
-         write(abort_msg, '(2a,i0)') trim(message),' on line ',line
+         abort_msg = trim(message)//' on line '//trim(line_str)
       else
-         write(abort_msg, '(a)') trim(message)
+         abort_msg = trim(message)
       end if
       call shr_sys_abort(abort_msg)
 
@@ -228,7 +240,9 @@ CONTAINS
          call pio_closefile(of_ptr%file_desc)
          call cam_register_close_file(of_ptr%file_desc,                       &
               log_shutdown_in="Emergency close")
-         of_ptr => of_ptr%next
+         ! The node just closed was unlinked and recycled, so its next pointer no longer
+         ! refers to the open-file list. Continue from the new head of the list.
+         of_ptr => open_files_head
          !End loop if new pointers aren't associated:
          if (.not. associated(of_ptr)) then
             keep_loop = .false.

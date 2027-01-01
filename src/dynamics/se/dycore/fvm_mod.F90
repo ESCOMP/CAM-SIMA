@@ -95,7 +95,7 @@ contains
        call ghostunpack(cellghostbuf, fvm(ie)%dp_fvm(i1:i2,i1:i2,kmin:kmax),kblk   ,kptr,ie)
        do q=1,ntrac
           kptr = kptr + ksize
-          call ghostunpack(cellghostbuf, fvm(ie)%c(i1:i2,i1:i2,kmin:kmax,:),   kblk,kptr,ie)
+          call ghostunpack(cellghostbuf, fvm(ie)%c(i1:i2,i1:i2,kmin:kmax,q),   kblk,kptr,ie)
        end do
     end do
     if(FVM_TIMERS) call t_stopf('FVM:Unpack')

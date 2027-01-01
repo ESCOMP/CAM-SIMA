@@ -30,7 +30,7 @@ module parallel_mod
   logical,  public              :: PartitionForFrames
 
   ! Namelist-selectable type of boundary comms (AUTO,P2P,A2A,MASHM)
-  integer,  public              :: boundaryCommMethod
+  integer,  public              :: boundaryCommMethod = HME_BNDRY_P2P
 
   integer,  public, allocatable :: status(:,:)
   integer,  public, allocatable :: Rrequest(:)
@@ -226,10 +226,6 @@ CONTAINS
         PartitionForNodes = .TRUE.
       end if
 
-      if(PartitionForFrames .and. par%masterproc) then
-        write(iulog,*) subname//': FrameWeight: ', FrameWeight
-      end if
-
       deallocate(the_names)
     end if
 
@@ -243,7 +239,7 @@ CONTAINS
   ! =====================================
   subroutine syncmp(par)
     use cam_abortutils, only: endrun
-    use mpi,            only: MPI_MAX_ERROR_STRING, MPI_ERROR
+    use mpi,            only: MPI_MAX_ERROR_STRING, MPI_SUCCESS
 
     type (parallel_t), intent(in)       :: par
 
@@ -252,7 +248,7 @@ CONTAINS
 
     call MPI_barrier(par%comm, ierr)
 
-    if(ierr == MPI_ERROR) then
+    if(ierr /= MPI_SUCCESS) then
       errorcode = ierr
       call MPI_Error_String(errorcode, errorstring, errorlen, ierr)
       call endrun(errorstring)

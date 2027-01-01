@@ -67,7 +67,7 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
    character(len=*), parameter       :: subname = 'us_std_atm_set_ic'
    character(len=cx)                 :: errmsg !CCPP error message
    real(r8)                          :: psurf(1)
-   real(r8), allocatable             :: pmid(:), zmid(:), zmid2d(:,:)
+   real(r8), allocatable             :: pmid(:), zmid(:)
    real(kind_phys)                   :: const_default_value !Constituent default value
    real(kind_phys)                   :: const_qmin_value    !Constituent minimum value
 
@@ -211,10 +211,6 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
 
    if (present(Q)) then
       nlev = size(Q, 2)
-      if (present(zint)) then
-         allocate(zmid2d(ncol,nlev))
-         zmid2d = 0.5_r8*(zint(:,1:nlev) + zint(:,2:nlev+1))
-      end if
 
       !Get water vapor constituent index:
       call const_get_index(wv_stdname, ix_q)
@@ -277,8 +273,6 @@ subroutine us_std_atm_set_ic(latvals, lonvals, zint, U, V, T, PS, PHIS_IN, &
 
          end if !water vapor
       end do    !ncnst
-
-      if (allocated(zmid2d)) deallocate(zmid2d)
 
    end if
 

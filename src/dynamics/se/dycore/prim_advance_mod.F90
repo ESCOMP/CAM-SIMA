@@ -432,7 +432,7 @@ contains
                   end if
                 end if
                 fvm(ie)%c(i,j,k,q) = fvm(ie)%c(i,j,k,q)+ v1
-                ftmp_fvm(i,j,k,q,ie) = tmp-v1 !Only used for diagnostics!
+                ftmp_fvm(i,j,k,q,ie) = (tmp-v1)*fvm(ie)%dp_fvm(i,j,k) !Only used for diagnostics!
               end do
             end do
           end do
@@ -717,7 +717,7 @@ contains
 
       call tot_energy_dyn(elem,fvm,nets,nete,nt,qn0,'dCH')
       do ie=nets,nete
-        !$omp parallel do num_threads(vert_num_threads), private(k,i,j,v1,v2,heating)
+        !$omp parallel do num_threads(vert_num_threads), private(k,i,j,v1,v2,v1new,v2new,heating)
         do k=sponge_del4_lev+2,nlev
           !
           ! only do "frictional heating" away from sponge
@@ -978,7 +978,7 @@ contains
           !
           ! no frictional heating for artificial sponge
           !
-          !$omp parallel do num_threads(vert_num_threads) private(k,i,j,v1,v2,v1new,v2new)
+          !$omp parallel do num_threads(vert_num_threads) private(k,i,j,v1,v2,v1new,v2new,heating)
           do k=1,ksponge_end
             !OMP_COLLAPSE_SIMD
             !DIR_VECTOR_ALIGNED

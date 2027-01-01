@@ -989,7 +989,9 @@ class ConfigCAM:
         phys_suites = [x.strip() for x in self.get_value('physics_suites').split(';')]
 
         #Determine current value of "physics_suite" namelist variable:
-        phys_nl_val = phys_nl_pg_dict['physics_suite']['values'].strip()
+        #The value may be quoted in user_nl_cam like any other character
+        #namelist variable, so remove any enclosing quotes:
+        phys_nl_val = phys_nl_pg_dict['physics_suite']['values'].strip().strip("'\"")
 
         #Check if "physics_suite" has been set by the user:
         if phys_nl_val != 'UNSET':

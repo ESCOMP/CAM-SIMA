@@ -8,7 +8,7 @@ module cam_hist_restart
    private
 
    type restart_variable_t
-      type(var_desc_t), pointer        :: vdesc => null()
+      type(var_desc_t)                 :: vdesc
       integer                          :: var_type
       integer                          :: number_of_dimensions
       integer                          :: dimension_ids(max_dimensions)
@@ -79,7 +79,6 @@ contains
         do kdx = 1, ndims
           dimids(kdx)=restart_dims(restart_vars(idx)%dimension_ids(kdx))%dimension_id
         end do
-        allocate(restart_vars(idx)%vdesc)
         ierr = pio_def_var(restart_file, restart_vars(idx)%var_name, restart_vars(idx)%var_type, dimids(1:ndims), &
                 restart_vars(idx)%vdesc)
         call cam_pio_handle_error(ierr, 'INIT_RESTART_HISTORY: Error defining '//trim(restart_vars(idx)%var_name))

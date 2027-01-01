@@ -357,10 +357,9 @@ contains
                          '1-nhe_phys:fv_nphys+nhe_phys)',&
                           file=__FILE__, line=__LINE__)
 
-      allocate(fvm(ie)%norm_elem_coord_physgrid(2,1-nhc_phys:fv_nphys+nhc_phys,1-nhc_phys:fv_nphys+nhc_phys    ))
+      allocate(fvm(ie)%norm_elem_coord_physgrid(2,1-nhc_phys:fv_nphys+nhc_phys,1-nhc_phys:fv_nphys+nhc_phys), stat=iret)
       call check_allocate(iret, subname, &
-                          'fvm(ie)%vertex_recons_weights_physgrid(4,1:irecons_tracer-1,1-nhe_phys:fv_nphys+nhe_phys,'//&
-                          '1-nhe_phys:fv_nphys+nhe_phys)', &
+                          'fvm(ie)%norm_elem_coord_physgrid(2,1-nhc_phys:fv_nphys+nhc_phys,1-nhc_phys:fv_nphys+nhc_phys)', &
                           file=__FILE__, line=__LINE__)
 
       allocate(fvm(ie)%Dinv_physgrid           (  1-nhc_phys:fv_nphys+nhc_phys,1-nhc_phys:fv_nphys+nhc_phys,2,2), stat=iret)

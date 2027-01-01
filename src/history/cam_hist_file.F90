@@ -1197,7 +1197,6 @@ contains
       use hist_msg_handler,    only: hist_log_messages
       use cam_history_support, only: max_chars
       use cam_logfile,         only: iulog
-      use spmd_utils,          only: masterproc
       use cam_abortutils,      only: check_allocate, endrun
       use shr_kind_mod,        only: CM => shr_kind_cm
       use shr_const_mod,       only: seconds_per_day=>shr_const_cday
@@ -1265,7 +1264,7 @@ contains
             sampled_on_subcycle=field_ptr%sampled_on_subcycle())
          call hist_new_buffer(field_info, field_shape, &
             1, this%accumulate_types(idx), 1, errors=errors)
-         if (masterproc .and. errors%num_errors() > 0) then
+         if (errors%num_errors() > 0) then
             call errors%output(iulog)
             call endrun(subname//' error(s) during buffer creation')
          end if
@@ -1292,6 +1291,10 @@ contains
       call check_allocate(ierr, subname, 'this%grids',             &
            file=__FILE__, line=__LINE__-1, errmsg=errmsg)
       this%grids(1:num_grids) = possible_grids(1:num_grids)
+      ! The 1-step override above can change a field's accumulate type.
+      ! Decide which of the instantaneous/accumulated files exist from the final types.
+      this%has_instantaneous = any(this%accumulate_types == 'lst')
+      this%has_accumulated = any(this%accumulate_types /= 'lst')
       ! We don't need the user-set fields arrays anymore
       deallocate(this%accumulate_types)
       deallocate(this%field_names)

@@ -3331,6 +3331,10 @@ contains
                dest_out(i) = j
             end if
          end do
+         if (dest_out(i) == 0) then
+            call endrun(subname//': grid dimension, '//trim(coord_dimnames(i))// &
+                 ', not found among file dimensions')
+         end if
       end do
 
    end subroutine cam_grid_find_dest_dims

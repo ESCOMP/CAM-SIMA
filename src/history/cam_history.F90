@@ -674,7 +674,6 @@ contains
       use hist_msg_handler, only: hist_log_messages
       use cam_logfile,      only: iulog
       use cam_abortutils,   only: endrun
-      use spmd_utils,       only: masterproc
       use shr_kind_mod,     only: r8 => shr_kind_r8
       ! Dummy variables
       character(len=*), intent(in) :: diagnostic_name
@@ -701,12 +700,11 @@ contains
          end if
          ! Field is active on this file - accumulate!
          call hist_field_accumulate(field_info, field_values, 1, logger=logger)
-         if (masterproc) then
+         ! Accumulation errors depend on task-local data, so check on every task.
+         if (logger%num_errors() > 0) then
             call logger%output(iulog)
-            if (logger%num_errors() > 0) then
-               write(errmsg, *) subname, 'Error during hist_field_accumulate for "', trim(diagnostic_name), '"'
-               call endrun(errmsg)
-            end if
+            write(errmsg, *) subname, 'Error during hist_field_accumulate for "', trim(diagnostic_name), '"'
+            call endrun(errmsg)
          end if
 
       end do
@@ -725,7 +723,6 @@ contains
       use hist_msg_handler, only: hist_log_messages
       use cam_logfile,      only: iulog
       use cam_abortutils,   only: endrun
-      use spmd_utils,       only: masterproc
       use shr_kind_mod,     only: r8 => shr_kind_r8
       ! Dummy variables
       character(len=*), intent(in) :: diagnostic_name
@@ -752,12 +749,11 @@ contains
          end if
          ! Field is active on this file - accumulate!
          call hist_field_accumulate(field_info, field_values, 1, logger=logger)
-         if (masterproc) then
+         ! Accumulation errors depend on task-local data, so check on every task.
+         if (logger%num_errors() > 0) then
             call logger%output(iulog)
-            if (logger%num_errors() > 0) then
-               write(errmsg, *) subname, 'Error during hist_field_accumulate for "', trim(diagnostic_name), '"'
-               call endrun(errmsg)
-            end if
+            write(errmsg, *) subname, 'Error during hist_field_accumulate for "', trim(diagnostic_name), '"'
+            call endrun(errmsg)
          end if
       end do
 
@@ -774,7 +770,6 @@ contains
       use hist_api,         only: hist_field_accumulate
       use cam_abortutils,   only: endrun
       use hist_msg_handler, only: hist_log_messages
-      use spmd_utils,       only: masterproc
       use cam_logfile,      only: iulog
       use shr_kind_mod,     only: r8 => shr_kind_r8
       ! Dummy variables
@@ -802,12 +797,11 @@ contains
          end if
          ! Field is active on this file - accumulate!
          call hist_field_accumulate(field_info, field_values, 1, logger=logger)
-         if (masterproc) then
+         ! Accumulation errors depend on task-local data, so check on every task.
+         if (logger%num_errors() > 0) then
             call logger%output(iulog)
-            if (logger%num_errors() > 0) then
-               write(errmsg, *) subname, 'Error during hist_field_accumulate for "', trim(diagnostic_name), '"'
-               call endrun(errmsg)
-            end if
+            write(errmsg, *) subname, 'Error during hist_field_accumulate for "', trim(diagnostic_name), '"'
+            call endrun(errmsg)
          end if
       end do
 

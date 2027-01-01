@@ -1108,8 +1108,8 @@ contains
           !$OMP PRIVATE(hybridnew2,qbeg,qend)
           hybridnew2 = config_thread_region(hybrid,'ctracer')
           call get_loop_ranges(hybridnew2, qbeg=qbeg, qend=qend)
-          call remap1(fvm(ie)%c(1:nc,1:nc,:,1:ntrac),nc,qbeg,qend,ntrac,dpc_star, &
-                      fvm(ie)%dp_fvm(1:nc,1:nc,:),ptop,0,.false.,kord_tr_cslam)
+          call remap1(fvm(ie)%c(1:nc,1:nc,:,qbeg:qend),nc,1,qend-qbeg+1,qend-qbeg+1,dpc_star, &
+                      fvm(ie)%dp_fvm(1:nc,1:nc,:),ptop,0,.false.,kord_tr_cslam(qbeg:qend))
           !$OMP END PARALLEL
           call omp_set_nested(.false.)
         else

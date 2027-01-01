@@ -1170,9 +1170,9 @@ end subroutine define_cam_grids
 
 subroutine write_grid_mapping(par, elem)
 
-   use cam_pio_utils,  only: cam_pio_createfile, cam_pio_newdecomp
+   use cam_pio_utils,  only: cam_pio_createfile, cam_pio_closefile, cam_pio_newdecomp
    use pio,            only: pio_def_dim, var_desc_t, pio_int, pio_def_var, &
-                             pio_enddef, pio_closefile, io_desc_t, &
+                             pio_enddef, io_desc_t, &
                              pio_write_darray, pio_freedecomp, &
                              file_desc_t, pio_offset_kind
 
@@ -1230,7 +1230,7 @@ subroutine write_grid_mapping(par, elem)
 
    call pio_freedecomp(nc, iodesc)
 
-   call pio_closefile(nc)
+   call cam_pio_closefile(nc)
 
 end subroutine write_grid_mapping
 

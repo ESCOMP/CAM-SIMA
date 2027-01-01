@@ -148,7 +148,7 @@ contains
           end if
        end do
     end if
-30  format(a,'Potential perf issue: ',a,'LenMoveptr,nthreads: ',2(i3))
+30  format(a,': Potential perf issue: LenMoveptr,nthreads: ',2(i3))
   end subroutine copyBuffer
 
   subroutine bndry_exchange_a2ao(par,nthreads,ithr,buffer,location)

@@ -12,14 +12,11 @@ module cam_physics_control
    use cam_control_mod,  only: aqua_planet
 
    implicit none
-   public
-   save
+   private
 
-   ! Public Routines:
-   !
-   !   cam_ctrl_set_physics_type
+   public :: cam_ctrl_set_physics_type
 
-   logical, protected :: simple_phys       ! true => adiabatic or ideal_phys or kessler_phys
+   logical, public, protected :: simple_phys       ! true => adiabatic or ideal_phys or kessler_phys
                                            !         or tj2016 or grayrad
 
 
@@ -30,12 +27,10 @@ CONTAINS
    subroutine cam_ctrl_set_physics_type()
 
       use shr_kind_mod, only: SHR_KIND_CS
-      use cam_ccpp_cap, only: ccpp_physics_suite_list
+      use runtime_obj,  only: cam_runtime_opts
 
       ! Local variables:
 
-      ! suite_names: List of CCPP suites
-      character(len=SHR_KIND_CS), allocatable :: suite_names(:)
       ! suite_name: CCPP suite we are running
       character(len=SHR_KIND_CS)              :: suite_name
       logical                                 :: adiabatic
@@ -47,9 +42,8 @@ CONTAINS
 
       character(len=*), parameter :: subname = 'cam_ctrl_set_physics_type'
 
-      !Determine CCPP physics suite names:
-      call ccpp_physics_suite_list(suite_names)
-      suite_name = suite_names(1)
+      ! Use the suite selected at run time, which need not be the first suite that was built
+      suite_name = cam_runtime_opts%physics_suite()
 
       adiabatic = trim(suite_name) == 'adiabatic'
       ideal_phys = trim(suite_name) == 'held_suarez_1994'
